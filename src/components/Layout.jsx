@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { useLocation, useNavigationType } from 'react-router'
 import BottomNav from './BottomNav'
 import OfflineIndicator from './OfflineIndicator'
+import { SyncStatusProvider } from './SyncStatus'
 import { useAuth } from '../hooks/useAuth'
 import { useOfflineSync } from '../hooks/useOfflineSync'
 import { RealtimeProvider } from '../providers/RealtimeProvider'
@@ -24,17 +25,20 @@ export default function Layout({ children }) {
   const { profile } = useAuth()
   useScrollToTopOnNavigate()
   const householdId = profile?.household_id
-  const { isOnline, pendingCount, syncing, syncNow } = useOfflineSync(householdId)
+  const sync = useOfflineSync(householdId)
+  const { isOnline, pendingCount, syncing, syncNow } = sync
 
   return (
     <RealtimeProvider householdId={householdId}>
+      <SyncStatusProvider value={sync}>
       <div className="min-h-screen bg-ground">
-        <main className="mx-auto max-w-md pt-[max(env(safe-area-inset-top,0px),0.75rem)] pb-[calc(6rem+var(--nav-extra,0px)+env(safe-area-inset-bottom,0px))]">
+        <main className="mx-auto max-w-md pt-[max(env(safe-area-inset-top,0px),1rem)] pb-[calc(6.5rem+var(--nav-extra,0px)+env(safe-area-inset-bottom,0px))]">
           <OfflineIndicator isOnline={isOnline} pendingCount={pendingCount} syncing={syncing} onSync={syncNow} />
           {children}
         </main>
         <BottomNav />
       </div>
+      </SyncStatusProvider>
     </RealtimeProvider>
   )
 }

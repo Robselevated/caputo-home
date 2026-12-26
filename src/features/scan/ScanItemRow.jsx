@@ -9,7 +9,7 @@ import { unitOptions, withCategory } from './scanItems'
 // One scanned item: include toggle, name (tap to edit), quantity stepper. The
 // editor opens inline under the row; `leadingFields` lets the receipt sheet
 // put its location picker first.
-export function ScanItemRow({ item, theme, expanded, onToggle, onExpand, onChange, leadingFields }) {
+export function ScanItemRow({ item, expanded, onToggle, onExpand, onChange, leadingFields }) {
   const id = useId()
   const taxonomy = TAXONOMY[item.location] || {}
   const categories = Object.keys(taxonomy)
@@ -20,13 +20,12 @@ export function ScanItemRow({ item, theme, expanded, onToggle, onExpand, onChang
   const detail = [item.category, item.subcategory, item.unit].filter(Boolean).join(', ')
 
   return (
-    <div className={`rounded-row ${item.included ? 'bg-surface' : 'bg-surface/55'}`}>
-      <div className="flex items-center gap-2.5 py-2 pl-3 pr-2">
+    <div className={`border-t border-hairline first:border-t-0 ${item.included ? '' : 'opacity-60'}`}>
+      <div className="flex items-center gap-1 py-1.5">
         <CheckCircle
           checked={item.included}
           label={`Include ${item.name}`}
-          ringClass={theme.ring}
-          fillClass={theme.accentBg}
+          className="-ml-2.5"
           onClick={onToggle}
         />
         <button
@@ -36,13 +35,12 @@ export function ScanItemRow({ item, theme, expanded, onToggle, onExpand, onChang
           onClick={onExpand}
           className="flex min-w-0 flex-1 flex-col items-start gap-px py-1 text-left"
         >
-          <span className={`w-full truncate text-base font-semibold ${item.included ? 'text-ink' : 'text-ink-2 line-through'}`}>{item.name}</span>
-          {detail && <span className="w-full truncate text-[13px] text-ink-2">{detail}</span>}
+          <span className={`w-full truncate text-base font-semibold ${item.included ? 'text-ink' : 'line-through'}`}>{item.name}</span>
+          {detail && <span className="w-full truncate text-sm text-ink-2">{detail}</span>}
         </button>
         <Stepper
           value={item.qty}
           name={item.name}
-          plusClass={theme.accentBg}
           minusDisabled={item.qty <= 1}
           onMinus={() => onChange({ qty: Math.max(1, item.qty - 1) })}
           onPlus={() => onChange({ qty: item.qty + 1 })}
@@ -50,14 +48,14 @@ export function ScanItemRow({ item, theme, expanded, onToggle, onExpand, onChang
       </div>
 
       {item.needs_verification && (
-        <p className={`flex items-start gap-1.5 px-3 pb-2.5 text-[13px] font-medium ${theme.ink}`}>
+        <p className="flex items-start gap-1.5 pb-3 text-sm font-semibold text-danger-ink">
           <CircleAlert size={16} aria-hidden="true" className="mt-px shrink-0" />
           <span>{item.verification_prompt || 'Check this one before adding it'}</span>
         </p>
       )}
 
       {expanded && (
-        <div className="flex flex-col gap-3 border-t border-hairline px-3 pb-3 pt-3">
+        <div className="flex flex-col gap-3 pb-4 pt-1">
           {leadingFields}
           <Field label="Name" htmlFor={`${id}-name`}>
             <Input id={`${id}-name`} value={item.name} onChange={(e) => onChange({ name: e.target.value })} autoComplete="off" />

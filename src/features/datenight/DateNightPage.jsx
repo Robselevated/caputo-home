@@ -11,7 +11,8 @@ import { useListSensors, DRAG_INSTRUCTIONS } from '../../lib/dndSensors'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { IconButton } from '../../components/ui/IconButton'
 import { SegmentedControl } from '../../components/ui/SegmentedControl'
-import { Tile } from '../../components/ui/Tile'
+import { SectionTitle } from '../../components/ui/Card'
+import { Button } from '../../components/ui/Button'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { ListSkeleton } from '../../components/ui/Skeleton'
 import { RestaurantRow } from './RestaurantRow'
@@ -24,12 +25,13 @@ const VIEWS = [
   { value: 'archived', label: 'Been there' },
 ]
 
-// Pin colors: Google's red for places to try, grey for places we've been.
-const PIN = { list: '#EA4335', archived: '#5E6464' }
+// Pin colors: olive for places to try, sand for places we've been.
+const PIN = { list: '#5A5D40', archived: '#A08F6B' }
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
 const newestVisit = (a, b) => String(b.visited_at ?? '').localeCompare(String(a.visited_at ?? ''))
 
+// A place on the list. Press and hold still drags it; Reorder shows arrows.
 function SortableRow({ restaurant, ...rest }) {
   const { setNodeRef, listeners, transform, transition, isDragging } = useSortable({ id: restaurant.id })
   const style = {
@@ -50,6 +52,7 @@ export default function DateNightPage() {
   const sensors = useListSensors()
   const [view, setView] = useState('list')
   const [searching, setSearching] = useState(false)
+  const [reordering, setReordering] = useState(false)
 
   const upNext = useMemo(() => restaurants.filter(r => r.status === 'list'), [restaurants])
   const beenThere = useMemo(() => restaurants.filter(r => r.status === 'archived').sort(newestVisit), [restaurants])
@@ -68,8 +71,10 @@ export default function DateNightPage() {
     const from = upNext.findIndex(r => r.id === active.id)
     const to = upNext.findIndex(r => r.id === over.id)
     if (from === -1 || to === -1) return
-    reorder(arrayMove(upNext, from, to).map(r => r.id))
+    move(from, to)
   }
+
+  const move = (from, to) => reorder(arrayMove(upNext, from, to).map(r => r.id))
 
   const open = (r) => navigate(`/date-night/${r.id}`)
   const subtitle = loading && restaurants.length === 0
@@ -77,45 +82,72 @@ export default function DateNightPage() {
     : `${plural(upNext.length, 'place')} to try, ${beenThere.length} been`
 
   return (
-    <div className="flex flex-col gap-4 px-5 pt-1.5">
+    <div className="flex flex-col gap-4 px-5">
       <PageHeader
         title="Date Night"
         subtitle={subtitle}
         action={
-          <IconButton label="Add a restaurant" variant="fill" size={44} className="bg-accent-datenight" onClick={() => setSearching(true)}>
-            <Plus size={22} strokeWidth={2.2} aria-hidden="true" />
+          <IconButton label="Add a restaurant" variant="control" size={46} onClick={() => setSearching(true)}>
+            <Plus size={21} aria-hidden="true" />
           </IconButton>
         }
       />
 
-      <SegmentedControl label="Date Night lists" options={VIEWS} value={view} onChange={setView} activeClass="text-accent-datenight" />
+      <SegmentedControl label="Date Night lists" options={VIEWS} value={view} onChange={setView} />
 
-      {hasPins && <RestaurantMap restaurants={shown} color={PIN[view]} onOpen={(r) => open(r)} />}
+      {hasPins && <RestaurantMap restaurants={shown} color={PIN[view]} onOpen={open} />}
 
       {loading && restaurants.length === 0 ? (
         <ListSkeleton />
       ) : view === 'list' ? (
         upNext.length === 0 ? (
-          <EmptyState icon={UtensilsCrossed} title="Nothing on the list yet" hint="Tap + to search for a place you want to try" />
+          <EmptyState
+            icon={UtensilsCrossed}
+            title="Nothing on the list yet"
+            hint="Search for a place you want to try."
+            action={<Button variant="secondary" onClick={() => setSearching(true)}><Plus size={19} aria-hidden="true" />Add a restaurant</Button>}
+          />
         ) : (
-          <Tile tileClass="bg-datenight-tile" inkClass="text-datenight-ink" heading="Up next" count={upNext.length}>
+          <section aria-label="Up next">
+            <div className="mb-1 flex min-h-[44px] items-center justify-between">
+              <SectionTitle>Up next</SectionTitle>
+              {upNext.length > 1 && (
+                <button type="button" onClick={() => setReordering(v => !v)} className="min-h-[44px] px-1 text-sm font-semibold text-olive">
+                  {reordering ? 'Done' : 'Reorder'}
+                </button>
+              )}
+            </div>
             <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd} modifiers={[restrictToVerticalAxis]} accessibility={{ screenReaderInstructions: DRAG_INSTRUCTIONS }}>
               <SortableContext items={upNext.map(r => r.id)} strategy={verticalListSortingStrategy}>
-                <div className="flex flex-col gap-1.5">
-                  {upNext.map(r => <SortableRow key={r.id} restaurant={r} onOpen={open} />)}
+                <div className="flex flex-col gap-2.5">
+                  {upNext.map((r, i) => (
+                    <SortableRow
+                      key={r.id}
+                      restaurant={r}
+                      badge={i + 1}
+                      onOpen={open}
+                      onUp={reordering ? () => move(i, i - 1) : undefined}
+                      onDown={reordering ? () => move(i, i + 1) : undefined}
+                      first={i === 0}
+                      last={i === upNext.length - 1}
+                    />
+                  ))}
                 </div>
               </SortableContext>
             </DndContext>
-          </Tile>
+          </section>
         )
       ) : beenThere.length === 0 ? (
-        <EmptyState icon={Heart} title="No dates logged yet" hint="Open a place and tap We went after you go" />
+        <EmptyState icon={Heart} title="No dates logged yet" hint="Open a place and tap We went after you go." />
       ) : (
-        <Tile tileClass="bg-datenight-tile" inkClass="text-datenight-ink" heading="Been there" count={beenThere.length}>
-          <div className="flex flex-col gap-1.5">
-            {beenThere.map(r => <RestaurantRow key={r.id} restaurant={r} average={averages.get(r.id)} onOpen={open} />)}
+        <section aria-label="Been there">
+          <SectionTitle className="mb-2.5">Been there</SectionTitle>
+          <div className="flex flex-col gap-2.5">
+            {beenThere.map(r => (
+              <RestaurantRow key={r.id} restaurant={r} been badge={averages.get(r.id)?.toFixed(1) ?? '-'} onOpen={open} />
+            ))}
           </div>
-        </Tile>
+        </section>
       )}
 
       <RestaurantSearchSheet open={searching} onClose={() => setSearching(false)} onAdd={(place) => addRestaurant(place, user?.id)} />

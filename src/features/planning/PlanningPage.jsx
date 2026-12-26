@@ -4,49 +4,43 @@ import { Plus } from 'lucide-react'
 import { useAuth } from '../../hooks/useAuth'
 import { useMealPicks } from '../../hooks/useMealPicks'
 import { useRecipes } from '../../hooks/useRecipes'
+import { useRecipeKitchen } from '../../hooks/useRecipeKitchen'
 import { useRecipeMatch } from '../../hooks/useRecipeMatch'
 import { useDeleteWithUndo } from '../../hooks/useDeleteWithUndo'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { IconButton } from '../../components/ui/IconButton'
-import { Tile } from '../../components/ui/Tile'
+import { SectionTitle } from '../../components/ui/Card'
 import { ListSkeleton } from '../../components/ui/Skeleton'
 import { toast } from '../../components/ui/Toast'
 import { DEFAULT_SECTIONS, resolveSection } from '../../lib/mealSections'
-import { startOfWeek, weekDays } from '../../lib/week'
+import { dayTitle, inSentence, weekNights, weekTitle } from '../../lib/week'
+import { coverageLabel, plural, recipeTime } from '../cookbook/recipeFormat'
 import { PickCard } from './PickCard'
 import { AddPickSheet } from './AddPickSheet'
 import { WeekPlan } from './WeekPlan'
-import { PlanDaySheet, dayTitle } from './PlanDaySheet'
+import { PlanDaySheet } from './PlanDaySheet'
+import { PickNightSheet } from './PickNightSheet'
 
-const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
-
-// The two sections are people, not locations, so they share one neutral tint
-// and the planning accent carries the heading.
-function SectionTile({ section, picks, busyId, onOpen, onShop, onRemove, onAdd, onClear }) {
+// One person's waiting picks.
+function PicksSection({ section, count, onAdd, onClear, children }) {
   return (
-    <Tile tileClass="bg-control" inkClass="text-accent-planning" heading={section} count={picks.length}>
-      <div className="flex flex-col gap-1.5">
-        {picks.map(pick => (
-          <PickCard key={pick.id} pick={pick} busy={busyId === pick.id} onOpen={onOpen} onShop={onShop} onRemove={onRemove} />
-        ))}
-        <div className="flex gap-1.5">
-          <button
-            type="button"
-            aria-label={`Add a recipe to ${section}`}
-            onClick={onAdd}
-            className="flex h-12 flex-1 items-center gap-2.5 rounded-row bg-surface/60 pl-3 pr-2 text-[15px] font-semibold text-ink active:bg-surface"
-          >
-            <Plus size={20} strokeWidth={2.2} aria-hidden="true" className="text-accent-planning" />
-            Add a recipe
-          </button>
-          {picks.length > 0 && (
-            <button type="button" aria-label={`Clear ${section}`} onClick={onClear} className="h-12 rounded-row px-3.5 text-[15px] font-semibold text-ink-2 active:bg-surface">
-              Clear
-            </button>
-          )}
-        </div>
+    <section aria-label={section} className="mt-2">
+      <div className="flex min-h-[44px] items-center justify-between">
+        <SectionTitle>{section}</SectionTitle>
+        {count > 0 && <button type="button" aria-label={`Clear ${section}`} onClick={onClear} className="h-11 px-1 text-sm font-semibold text-ink-2">Clear</button>}
       </div>
-    </Tile>
+      <div className="flex flex-col gap-2.5">
+        {children}
+        <button
+          type="button"
+          aria-label={`Add a pick to ${section}`}
+          onClick={onAdd}
+          className="flex min-h-[52px] items-center gap-2.5 rounded-[20px] border-[1.5px] border-dashed border-field-dashed px-4 text-[15px] font-semibold text-olive"
+        >
+          <Plus size={20} aria-hidden="true" />Add a pick
+        </button>
+      </div>
+    </section>
   )
 }
 
@@ -55,8 +49,9 @@ export default function PlanningPage() {
   const { user, profile } = useAuth()
   const householdId = profile?.household_id
   const userId = user?.id
-  const { picks, loading, addPick, schedulePick, removePick, clearSection } = useMealPicks(householdId)
+  const { picks, loading, addPick, schedulePick, planNight, removePick, clearSection } = useMealPicks(householdId)
   const { recipes } = useRecipes(householdId)
+  const { ingredientsOf, check, ready } = useRecipeKitchen(householdId)
   const { matchIngredients, addMissingToGroceryList } = useRecipeMatch(householdId)
   const { requestDelete, hiddenIds } = useDeleteWithUndo(removePick, { message: (pick) => `${pick.name} removed from the plan` })
   // A whole section goes through the same undo window; the "item" is the section name.
@@ -64,9 +59,14 @@ export default function PlanningPage() {
 
   const [addingTo, setAddingTo] = useState(null)
   const [busyId, setBusyId] = useState(null)
-  // The calendar day whose sheet is open, and the day "Something else" adds to.
-  const [openDay, setOpenDay] = useState(null)
-  const [addingForDay, setAddingForDay] = useState(null)
+  // Which seven nights are showing (0 starts today) and which one is big.
+  const [week, setWeek] = useState(0)
+  const [nightIndex, setNightIndex] = useState(0)
+  // The night whose sheet is open, the night "Something else" adds to, and the
+  // waiting pick being given a night.
+  const [openNight, setOpenNight] = useState(null)
+  const [addingForNight, setAddingForNight] = useState(null)
+  const [placing, setPlacing] = useState(null)
 
   // Picks without a day wait in the lists; picks with one sit on the calendar.
   const { bySection, planned } = useMemo(() => {
@@ -85,23 +85,37 @@ export default function PlanningPage() {
     return { bySection, planned }
   }, [picks, hiddenIds, clearing])
 
-  const visible = [...bySection.values()].flat()
-  const fromCookbook = visible.filter(p => p.recipe_id).length
-  const thisWeek = weekDays(startOfWeek(new Date())).filter(d => planned.has(d.key)).length
-  const plannedText = thisWeek ? `, ${thisWeek} planned this week` : ''
-  const subtitle = loading && picks.length === 0
-    ? 'Loading your plan'
-    : visible.length === 0 && planned.size === 0
-      ? 'Nothing planned yet'
-      : `${plural(visible.length, 'pick')}, ${fromCookbook} from the cookbook${plannedText}`
+  const nights = weekNights(week)
+  const plannedCount = nights.filter(n => planned.has(n.key)).length
+  const booting = loading && picks.length === 0
 
-  const handleAdd = (values) => addPick({ userId, ...values })
-  const dayPick = openDay ? planned.get(openDay.key) : null
-  const closeDay = () => setOpenDay(null)
-  const handleSchedule = (pick) => { schedulePick(pick.id, openDay.key); closeDay() }
-  const handleUnschedule = (pick) => { schedulePick(pick.id, null); closeDay() }
-  const handleRemovePlanned = (pick) => { requestDelete(pick); closeDay() }
-  const handleSomethingElse = () => { setAddingForDay(openDay); closeDay() }
+  const recipeById = useMemo(() => new Map(recipes.map(r => [r.id, r])), [recipes])
+  // The recipe's photo as it is now; the pick only holds the one it was added with.
+  const photoOf = (pick) => recipeById.get(pick.recipe_id)?.image_url || pick.image_url
+  const kitchenOf = (pick) => {
+    const names = pick.recipe_id ? ingredientsOf(pick.recipe_id) : []
+    return ready && names.length ? check(names) : null
+  }
+  const timeOf = (pick) => recipeTime(recipeById.get(pick.recipe_id))
+  const mealOn = (key) => {
+    const pick = planned.get(key)
+    return pick ? { pick, photo: photoOf(pick), time: timeOf(pick), kitchen: kitchenOf(pick) } : null
+  }
+
+  const handleAdd = (values) => (values.plannedFor
+    ? planNight(values.plannedFor, { section: values.section, values: { ...values, userId } })
+    : addPick({ userId, ...values }))
+  const openPick = openNight ? planned.get(openNight.key) : null
+  const closeNight = () => setOpenNight(null)
+  const handleSchedule = (pick) => { planNight(openNight.key, { pickId: pick.id }); closeNight() }
+  const handleUnschedule = (pick) => { schedulePick(pick.id, null); closeNight() }
+  const handleRemovePlanned = (pick) => { requestDelete(pick); closeNight() }
+  const handleSomethingElse = () => { setAddingForNight(openNight); closeNight() }
+  const handlePlace = async (night, section) => {
+    const res = await planNight(night.key, { pickId: placing.id, section })
+    if (!res.error) toast({ message: `${placing.name} planned for ${inSentence(night.label)}` })
+    return res
+  }
   const handleOpen = (pick) => navigate(`/cookbook/${pick.recipe_id}`)
   const handleShop = async (pick) => {
     setBusyId(pick.id)
@@ -115,45 +129,69 @@ export default function PlanningPage() {
         toast({ message: `You have everything for ${pick.name}` })
         return
       }
-      const res = await addMissingToGroceryList(data.missing, pick.name, userId, householdId)
+      // Leave out what is on the list already, so a second tap never doubles it.
+      const { onList } = check(data.missing.map(i => String(i.name ?? '')))
+      const missing = data.missing.filter(i => !onList.has(String(i.name ?? '')))
+      if (missing.length === 0) {
+        toast({ message: `Everything for ${pick.name} is on the list` })
+        return
+      }
+      const res = await addMissingToGroceryList(missing, pick.name, userId, householdId)
       if (res?.error) toast({ message: `Couldn't add the missing ingredients for ${pick.name}`, tone: 'error' })
-      else toast({ message: `Added ${plural(data.missing.length, 'item')} to the grocery list` })
+      else toast({ message: `Added ${plural(missing.length, 'item')} to the grocery list` })
     } finally {
       setBusyId(null)
     }
   }
 
   return (
-    <div className="flex flex-col gap-4 px-5 pt-1.5">
+    <div className="flex flex-col gap-4 px-5">
       <PageHeader
-        title="Planning"
-        subtitle={subtitle}
+        title={weekTitle(week, nights)}
+        subtitle={booting ? 'Loading your plan' : `${plannedCount} of 7 nights planned`}
         action={
-          <IconButton label="Add a pick" variant="fill" size={44} className="bg-accent-planning" onClick={() => setAddingTo(DEFAULT_SECTIONS[0])}>
-            <Plus size={22} strokeWidth={2.2} aria-hidden="true" />
+          <IconButton label="Add a pick" variant="control" size={46} onClick={() => setAddingTo(DEFAULT_SECTIONS[0])}>
+            <Plus size={21} aria-hidden="true" />
           </IconButton>
         }
       />
 
-      {loading && picks.length === 0 ? (
+      {booting ? (
         <ListSkeleton />
       ) : (
-        DEFAULT_SECTIONS.map(section => (
-          <SectionTile
-            key={section}
-            section={section}
-            picks={bySection.get(section)}
+        <>
+          <WeekPlan
+            nights={nights}
+            selected={nights[nightIndex]}
+            planned={planned}
+            mealOn={mealOn}
             busyId={busyId}
-            onOpen={handleOpen}
+            onStep={(by) => { setWeek(w => w + by); setNightIndex(0) }}
+            onSelect={(night) => setNightIndex(nights.indexOf(night))}
+            onOpenDay={(night) => { setNightIndex(nights.indexOf(night)); setOpenNight(night) }}
+            onOpenRecipe={handleOpen}
             onShop={handleShop}
-            onRemove={requestDelete}
-            onAdd={() => setAddingTo(section)}
-            onClear={() => requestClear({ id: section, name: section })}
           />
-        ))
+          {DEFAULT_SECTIONS.map(section => {
+            const waiting = bySection.get(section)
+            return (
+              <PicksSection key={section} section={section} count={waiting.length} onAdd={() => setAddingTo(section)} onClear={() => requestClear({ id: section, name: section })}>
+                {waiting.map(pick => (
+                  <PickCard
+                    key={pick.id}
+                    pick={pick}
+                    photo={photoOf(pick)}
+                    detail={[timeOf(pick), coverageLabel(kitchenOf(pick))].filter(Boolean).join(', ')}
+                    onOpen={handleOpen}
+                    onPlan={setPlacing}
+                    onRemove={requestDelete}
+                  />
+                ))}
+              </PicksSection>
+            )
+          })}
+        </>
       )}
-
-      {!(loading && picks.length === 0) && <WeekPlan planned={planned} onOpenDay={setOpenDay} />}
 
       <AddPickSheet
         open={!!addingTo}
@@ -165,11 +203,12 @@ export default function PlanningPage() {
       />
 
       <PlanDaySheet
-        day={openDay}
-        pick={dayPick}
+        night={openNight}
+        pick={openPick}
         waiting={bySection}
-        busy={!!dayPick && busyId === dayPick.id}
-        onClose={closeDay}
+        photoOf={photoOf}
+        busy={!!openPick && busyId === openPick.id}
+        onClose={closeNight}
         onSchedule={handleSchedule}
         onSomethingElse={handleSomethingElse}
         onOpenRecipe={handleOpen}
@@ -179,14 +218,22 @@ export default function PlanningPage() {
       />
 
       <AddPickSheet
-        open={!!addingForDay}
-        title={addingForDay ? `Plan ${dayTitle(addingForDay.date)}` : 'Add a pick'}
+        open={!!addingForNight}
+        title={addingForNight ? `Plan ${dayTitle(addingForNight.date)}` : 'Add a pick'}
         section={DEFAULT_SECTIONS[0]}
         sections={DEFAULT_SECTIONS}
         recipes={recipes}
-        plannedFor={addingForDay?.key}
-        onClose={() => setAddingForDay(null)}
+        plannedFor={addingForNight?.key}
+        onClose={() => setAddingForNight(null)}
         onAdd={handleAdd}
+      />
+
+      <PickNightSheet
+        open={!!placing}
+        section={placing ? resolveSection(placing.section) : undefined}
+        planned={planned}
+        onPick={handlePlace}
+        onClose={() => setPlacing(null)}
       />
     </div>
   )

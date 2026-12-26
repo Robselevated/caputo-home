@@ -39,14 +39,14 @@ export default class ErrorBoundary extends Component {
       return (
         <div className="flex min-h-screen items-center justify-center bg-ground px-5">
           <div className="flex w-full max-w-sm flex-col items-center text-center">
-            <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-danger-tile">
-              <TriangleAlert size={30} aria-hidden="true" className="text-danger-ink" />
+            <div className="mb-5 flex h-24 w-24 items-center justify-center rounded-full bg-danger-tile">
+              <TriangleAlert size={40} aria-hidden="true" className="text-danger-ink" />
             </div>
-            <h1 className="font-heading text-xl font-bold text-ink">Something went wrong</h1>
-            <p className="mt-1.5 text-sm text-ink-2">
+            <h1 className="font-heading text-2xl font-bold text-olive-dark">Something went wrong</h1>
+            <p className="mt-1.5 text-base text-ink-2">
               {this.state.error?.message || 'The app hit an error it could not recover from.'}
             </p>
-            <Button onClick={this.handleReload} className="mt-5 bg-ink">Reload the app</Button>
+            <Button onClick={this.handleReload} className="mt-5 w-full">Reload the app</Button>
           </div>
         </div>
       )

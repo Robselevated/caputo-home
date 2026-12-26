@@ -8,7 +8,7 @@ import { toast } from './ui/Toast'
 const MAX_FILE_SIZE = 25 * 1024 * 1024
 
 // Round camera button backed by a hidden file input (rear camera on phones).
-export default function PhotoScanner({ onCapture, scanning, label = 'Scan a photo', icon: Icon = Camera, variant = 'outline', size = 44, className = '' }) {
+export default function PhotoScanner({ onCapture, scanning, label = 'Scan a photo', icon: Icon = Camera, variant = 'control', size = 46, className = '' }) {
   const fileRef = useRef(null)
 
   const handleFileChange = (e) => {

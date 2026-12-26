@@ -3,7 +3,7 @@ import { MapPinOff } from 'lucide-react'
 import { loadGoogleMaps, hasMapsKey, mapId, onAuthFailure } from './googleMaps'
 
 // `isolate` keeps Google's own z-indexes under the tab bar and sheets.
-const FRAME = 'isolate h-56 w-full overflow-hidden rounded-tile bg-track'
+const FRAME = 'isolate h-[200px] w-full overflow-hidden rounded-store bg-sage'
 
 // Google's pin border is a darker shade of its fill.
 function darken(hex, amount = 0.3) {
@@ -103,7 +103,7 @@ export function RestaurantMap({ restaurants, color, onOpen }) {
 
   if (status === 'unavailable') {
     return (
-      <div role="region" aria-label="Map of restaurants" className={`${FRAME} flex flex-col items-center justify-center gap-2 text-ink-3`}>
+      <div role="region" aria-label="Map of restaurants" className={`${FRAME} flex flex-col items-center justify-center gap-2 text-ink-2`}>
         <MapPinOff size={28} strokeWidth={1.6} aria-hidden="true" />
         <p className="text-sm">Map unavailable</p>
       </div>

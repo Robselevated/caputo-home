@@ -30,23 +30,9 @@ describe('BottomNav', () => {
     expect(screen.getByRole('link', { name: 'Kitchen' })).toHaveAttribute('href', '/kitchen')
   })
 
-  it('colours the active Kitchen tab with the showing location\'s ink', () => {
+  it('gives the open tab the olive pill and no other', () => {
     renderAt('/kitchen/pantry')
-    expect(screen.getByRole('link', { name: 'Kitchen' })).toHaveClass('text-loc-pantry-ink')
-  })
-
-  it('shows the Fridge / Freezer / Pantry switcher above the tabs on kitchen pages only', () => {
-    const { unmount } = renderAt('/kitchen/freezer')
-    expect(screen.getByRole('tab', { name: 'Freezer' })).toHaveAttribute('aria-selected', 'true')
-    expect(document.documentElement.style.getPropertyValue('--nav-extra')).toBe('3.5rem')
-    unmount()
-    renderAt('/planning')
-    expect(screen.queryByRole('tablist', { name: 'Location' })).not.toBeInTheDocument()
-    expect(document.documentElement.style.getPropertyValue('--nav-extra')).toBe('0px')
-  })
-  it('has a Home segment for home goods', () => {
-    renderAt('/kitchen/home_goods')
-    expect(screen.getByRole('tab', { name: 'Home' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByRole('link', { name: 'Kitchen' })).toHaveClass('text-loc-home-ink')
+    expect(screen.getByRole('link', { name: 'Kitchen' }).querySelector('.bg-olive-tint')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Grocery' }).querySelector('.bg-olive-tint')).not.toBeInTheDocument()
   })
 })

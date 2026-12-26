@@ -9,15 +9,15 @@ function OptionRow({ icon: Icon, label, onClick, danger = false, disabled = fals
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className={`flex h-12 items-center gap-3 rounded-row bg-surface px-4 text-left text-base font-semibold active:opacity-80 disabled:opacity-40 ${danger ? 'text-danger-ink' : 'text-ink'}`}
+      className={`flex min-h-[56px] w-full items-center gap-3.5 border-t border-hairline text-left font-semibold disabled:opacity-40 ${danger ? 'text-danger-ink' : ''}`}
     >
-      <Icon size={20} aria-hidden="true" className={danger ? 'text-danger-ink' : 'text-ink-3'} />
+      <Icon size={20} aria-hidden="true" />
       {label}
     </button>
   )
 }
 
-// Kebab sheet for the detail page. Deleting a recipe navigates away, which
+// Options sheet for the detail page. Deleting a recipe navigates away, which
 // would flush an undo window at once, so this one asks first instead. So does
 // refreshing: it replaces what someone may have edited by hand.
 export function RecipeOptionsSheet({ open, recipe, refreshing, onClose, onEdit, onRefresh, onDelete }) {
@@ -35,7 +35,7 @@ export function RecipeOptionsSheet({ open, recipe, refreshing, onClose, onEdit, 
   return (
     <>
       <Sheet open={open && !confirming} onClose={close} title="Recipe options">
-        <div className="mb-2 flex flex-col gap-1.5 rounded-tile bg-control p-2.5">
+        <div className="pb-2">
           <OptionRow icon={Pencil} label="Edit recipe" onClick={() => { onClose(); onEdit() }} />
           {recipe.source_url && (
             <OptionRow icon={RefreshCw} label={refreshing ? 'Refreshing' : 'Refresh from link'} disabled={refreshing} onClick={() => setConfirming('refresh')} />
@@ -55,7 +55,7 @@ export function RecipeOptionsSheet({ open, recipe, refreshing, onClose, onEdit, 
           </div>
         }
       >
-        <p className="pb-2 text-[15px] text-ink-2">This removes the recipe and its ingredients for everyone in the house.</p>
+        <p className="pb-2 text-ink-2">This removes the recipe and its ingredients for everyone in the house.</p>
       </Sheet>
 
       <Sheet
@@ -65,11 +65,11 @@ export function RecipeOptionsSheet({ open, recipe, refreshing, onClose, onEdit, 
         footer={
           <div className="flex gap-2">
             <Button variant="secondary" className="flex-1" onClick={close}>Keep mine</Button>
-            <Button className="flex-1 bg-accent-cookbook" onClick={() => { close(); onRefresh() }}>Replace it</Button>
+            <Button className="flex-1" onClick={() => { close(); onRefresh() }}>Replace it</Button>
           </div>
         }
       >
-        <p className="pb-2 text-[15px] text-ink-2">
+        <p className="pb-2 text-ink-2">
           This reads the original link again and replaces the name, photo, times, tags, steps and ingredients, including any changes you made. Your notes and meal type stay.
         </p>
       </Sheet>

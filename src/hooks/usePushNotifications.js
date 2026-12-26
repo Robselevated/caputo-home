@@ -20,6 +20,21 @@ const pushSupported = typeof window !== 'undefined'
   && 'PushManager' in window
   && 'Notification' in window
 
+// Set when someone turns nudges off on this phone, so opening the app does not
+// sign the phone straight back up.
+export const NUDGES_OFF_KEY = 'nudges:off'
+
+function turnedOff() {
+  try { return !!localStorage.getItem(NUDGES_OFF_KEY) } catch { return false }
+}
+
+function setTurnedOff(off) {
+  try {
+    if (off) localStorage.setItem(NUDGES_OFF_KEY, '1')
+    else localStorage.removeItem(NUDGES_OFF_KEY)
+  } catch { /* storage unavailable */ }
+}
+
 function getPermission() {
   try {
     return pushSupported ? Notification.permission : 'denied'
@@ -47,7 +62,7 @@ export function usePushNotifications(userId, householdId) {
   // A phone that already said yes registers itself on open, so nobody has to
   // turn notifications on a second time.
   useEffect(() => {
-    if (!pushSupported || !userId || !householdId || getPermission() !== 'granted') return
+    if (!pushSupported || !userId || !householdId || getPermission() !== 'granted' || turnedOff()) return
     subscribe()
   }, [userId, householdId]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -56,7 +71,10 @@ export function usePushNotifications(userId, householdId) {
     try {
       const result = await Notification.requestPermission()
       setPermission(result)
-      if (result === 'granted') return await subscribe()
+      if (result === 'granted') {
+        setTurnedOff(false)
+        return await subscribe()
+      }
     } catch (err) {
       console.warn('Push permission request failed:', err)
     }
@@ -87,6 +105,26 @@ export function usePushNotifications(userId, householdId) {
     }
   }
 
+  // Stops nudges on this phone only. Removing the server's row is what stops
+  // them, so a failure there is reported and nothing is marked off.
+  const turnOff = async () => {
+    try {
+      const reg = pushSupported ? await navigator.serviceWorker.getRegistration() : null
+      const sub = await reg?.pushManager?.getSubscription()
+      if (sub) {
+        const { error } = await supabase.from('push_devices').delete().eq('endpoint', sub.endpoint)
+        if (error) return false
+        await sub.unsubscribe().catch(() => {})
+      }
+      setTurnedOff(true)
+      setSubscribed(false)
+      return true
+    } catch (err) {
+      console.warn('Turning push off failed:', err)
+      return false
+    }
+  }
+
   const sendPushNotification = async (action, itemName) => {
     try {
       const reg = pushSupported ? await navigator.serviceWorker.getRegistration() : null
@@ -106,5 +144,5 @@ export function usePushNotifications(userId, householdId) {
     }
   }
 
-  return { permission, subscribed, requestPermission, sendPushNotification }
+  return { supported: pushSupported, permission, subscribed, requestPermission, turnOff, sendPushNotification }
 }

@@ -2,13 +2,11 @@ import { describe, it, expect } from 'vitest'
 import { storeTheme, storeLabel } from './storeTheme'
 
 describe('storeTheme', () => {
-  it('gives each preset store its own tile, ink and accent classes', () => {
+  it('gives each preset store its own tile and ink classes', () => {
     const p = storeTheme("Pilgrim's"), c = storeTheme('Costco'), g = storeTheme('Grocery Store')
     for (const t of [p, c, g]) {
       expect(t.tile).toMatch(/^bg-store-/)
       expect(t.ink).toMatch(/^text-store-/)
-      expect(t.ring).toMatch(/^border-store-/)
-      expect(t.accentBg).toMatch(/^bg-store-/)
     }
     expect(new Set([p.tile, c.tile, g.tile]).size).toBe(3)
   })

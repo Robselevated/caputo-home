@@ -9,11 +9,13 @@
 
   body {
     @apply min-h-screen;
-    font-family: 'Be Vietnam Pro', system-ui, sans-serif;
+    font-family: Figtree, system-ui, sans-serif;
+    line-height: 1.35;
   }
 
   h1, h2, h3 {
-    font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+    font-family: 'Bricolage Grotesque', system-ui, sans-serif;
+    letter-spacing: -0.02em;
   }
 
   /* Prevent pull-to-refresh on mobile */
@@ -36,6 +38,17 @@
   .no-scrollbar {
     -ms-overflow-style: none;
     scrollbar-width: none;
+  }
+
+  /* Number fields that sit between their own minus and plus buttons */
+  .no-spinner::-webkit-outer-spin-button,
+  .no-spinner::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  .no-spinner {
+    -moz-appearance: textfield;
+    appearance: textfield;
   }
 }
 

@@ -19,6 +19,7 @@ const tacos = { id: 'r1', household_id: 'hh', name: 'Tacos', image_url: null, ta
 
 beforeEach(() => {
   supabase.reset()
+  supabase.setResult('meal_picks', 'select', { data: [], error: null })
   vi.clearAllMocks()
 })
 

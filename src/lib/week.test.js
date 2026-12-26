@@ -1,15 +1,11 @@
 import { describe, it, expect } from 'vitest'
-import { startOfWeek, addDays, toDateKey, weekDays, weekLabel } from './week'
+import { addDays, dayTitle, nightName, toDateKey, weekNights, weekRange, weekTitle } from './week'
 
 describe('week helpers', () => {
-  it('startOfWeek is the Monday of the week, Sunday included', () => {
-    expect(toDateKey(startOfWeek(new Date(2026, 10, 4)))).toBe('2026-11-02')
-    expect(toDateKey(startOfWeek(new Date(2026, 10, 2)))).toBe('2026-11-02')
-    expect(toDateKey(startOfWeek(new Date(2026, 10, 1)))).toBe('2026-10-26')
-  })
+  const today = new Date(2026, 11, 26, 23, 30)
 
   it('toDateKey uses the local date even late in the evening', () => {
-    expect(toDateKey(new Date(2026, 10, 2, 23, 30))).toBe('2026-11-02')
+    expect(toDateKey(today)).toBe('2026-12-26')
   })
 
   it('addDays crosses months and the DST change cleanly', () => {
@@ -17,17 +13,19 @@ describe('week helpers', () => {
     expect(toDateKey(addDays(new Date(2026, 10, 1), 1))).toBe('2026-11-02')
   })
 
-  it('weekDays lists Mon to Sun with keys', () => {
-    const days = weekDays(new Date(2026, 10, 2))
-    expect(days.map(d => d.name)).toEqual(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'])
-    expect(days[6].key).toBe('2026-11-08')
+  it('week 0 is seven nights starting today, and other weeks follow on without gaps', () => {
+    const nights = weekNights(0, today)
+    expect(nights.map(n => n.name)).toEqual(['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'])
+    expect(nights.map(n => n.label).slice(0, 3)).toEqual(['Tonight', 'Tomorrow', 'Monday'])
+    expect(nights[6].key).toBe('2027-01-01')
+    expect(weekNights(1, today)[0].key).toBe('2027-01-02')
+    expect(weekNights(-1, today)[6].key).toBe('2026-12-25')
   })
 
-  it('weekLabel names this, next and last week, else just the range', () => {
-    const today = new Date(2026, 10, 4)
-    expect(weekLabel(new Date(2026, 10, 2), today)).toBe('This week · Nov 2–8')
-    expect(weekLabel(new Date(2026, 10, 9), today)).toBe('Next week · Nov 9–15')
-    expect(weekLabel(new Date(2026, 9, 26), today)).toBe('Last week · Oct 26 – Nov 1')
-    expect(weekLabel(new Date(2026, 10, 16), today)).toBe('Nov 16–22')
+  it('names the night, the week and its range', () => {
+    expect(nightName(new Date(2026, 11, 30), today)).toBe('Wednesday')
+    expect(dayTitle(today)).toBe('Saturday, Dec 26')
+    expect(weekRange(weekNights(0, today))).toBe('Dec 26 to Jan 1')
+    expect([0, 1, -1, 2].map(o => weekTitle(o, weekNights(o, today)))).toEqual(['Our week', 'Next week', 'Last week', 'Jan 9'])
   })
 })

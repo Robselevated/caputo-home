@@ -81,22 +81,22 @@ export function ToastProvider({ children }) {
       {children}
       <div
         aria-live="polite"
-        className="fixed left-0 right-0 z-[70] flex flex-col items-center gap-2 px-5 pointer-events-none bottom-[calc(76px+var(--nav-extra,0px)+env(safe-area-inset-bottom,0px))]"
+        className="fixed left-0 right-0 z-[70] flex flex-col items-center gap-2 px-5 pointer-events-none bottom-[calc(94px+var(--nav-extra,0px)+env(safe-area-inset-bottom,0px))]"
       >
         {toasts.map(t => (
           <div
             key={t.id}
             role="status"
-            className={`pointer-events-auto flex items-center gap-3 w-full max-w-md rounded-row py-3 pl-4 pr-2.5 text-sm text-white shadow-toast animate-slide-down ${
+            className={`pointer-events-auto flex items-center gap-1.5 min-h-[50px] max-w-full rounded-[25px] py-1 pl-5 pr-5 text-[15px] font-semibold text-white shadow-toast animate-slide-down ${
               t.tone === 'error' ? 'bg-danger-ink' : 'bg-ink'
             }`}
           >
-            <span className="flex-1">{t.message}</span>
+            <span className="min-w-0 flex-1 py-1.5">{t.message}</span>
             {t.secondaryAction && (
               <button
                 type="button"
                 onClick={() => { t.secondaryAction.onClick?.(); dismiss(t.id) }}
-                className="shrink-0 h-10 px-3.5 rounded-[10px] bg-white/15 font-semibold active:opacity-70"
+                className="shrink-0 h-[42px] pl-3 pr-1 font-bold text-butter active:opacity-70"
               >
                 {t.secondaryAction.label}
               </button>
@@ -105,7 +105,7 @@ export function ToastProvider({ children }) {
               <button
                 type="button"
                 onClick={() => { t.action.onClick?.(); dismiss(t.id) }}
-                className="shrink-0 h-10 px-3.5 rounded-[10px] bg-white/15 font-semibold active:opacity-70"
+                className="shrink-0 h-[42px] pl-3 pr-1 font-bold text-butter active:opacity-70"
               >
                 {t.action.label}
               </button>

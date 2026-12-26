@@ -37,6 +37,7 @@ function usePreloadTabs() {
 const RecipeDetail = lazy(() => import('./pages/RecipeDetail'))
 const RecipeEdit = lazy(() => import('./pages/RecipeEdit'))
 const RestaurantDetail = lazy(() => import('./pages/RestaurantDetail'))
+const Settings = lazy(() => import('./pages/Settings'))
 
 // Route-level fallback while a page chunk loads: quiet placeholder tiles in
 // the page gutter, never a spinner.
@@ -73,6 +74,7 @@ export default function App() {
                       <Route path="/cookbook/:id" element={<RecipeDetail />} />
                       <Route path="/date-night" element={<DateNight />} />
                       <Route path="/date-night/:id" element={<RestaurantDetail />} />
+                      <Route path="/settings" element={<Settings />} />
                       <Route path="*" element={<Navigate to="/grocery" replace />} />
                     </Routes>
                   </Suspense>

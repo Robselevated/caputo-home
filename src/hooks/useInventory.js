@@ -153,7 +153,7 @@ export function useInventory(householdId, location) {
       updated_by: userId,
     }])
     if (error) toast({ message: `Couldn't add ${item.name} to the grocery list`, tone: 'error' })
-    else toast({ message: `${item.name} added to grocery list` })
+    else toast({ message: `${item.name} added to the grocery list` })
     return { error }
   }
 

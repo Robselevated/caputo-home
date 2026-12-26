@@ -2,11 +2,13 @@ import { useMemo, useState } from 'react'
 import { Search, Plus, BookOpen } from 'lucide-react'
 import { Sheet } from '../../components/ui/Sheet'
 import { Button } from '../../components/ui/Button'
-import { Pill } from '../../components/ui/Pill'
+import { PillGroup } from '../../components/ui/Pill'
 import { SegmentedControl } from '../../components/ui/SegmentedControl'
-import { Field, Input } from '../../components/ui/Field'
+import { Field, FieldGroup, Input, SearchBar } from '../../components/ui/Field'
 import { EmptyState } from '../../components/ui/EmptyState'
-import { Photo } from '../../components/ui/Photo'
+import { RecipePhoto } from '../../components/RecipePhoto'
+import { recipeTime } from '../cookbook/recipeFormat'
+import { CookPicker } from './CookPicker'
 
 const MODES = [
   { value: 'cookbook', label: 'From the cookbook' },
@@ -14,29 +16,16 @@ const MODES = [
 ]
 
 function RecipeChoice({ recipe, disabled, onPick }) {
+  const detail = [recipeTime(recipe), ...(recipe.tags ?? []).slice(0, 2)].filter(Boolean).join(', ')
   return (
-    <li>
-      <button
-        type="button"
-        aria-label={`Add ${recipe.name}`}
-        disabled={disabled}
-        onClick={onPick}
-        className="flex w-full items-center gap-3 rounded-row bg-control py-2 pl-3 pr-2 text-left active:opacity-80 disabled:opacity-40"
-      >
-        {recipe.image_url ? (
-          <Photo src={recipe.image_url} size={120} alt="" className="h-10 w-10 shrink-0 rounded-sm2 object-cover" />
-        ) : (
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-sm2 bg-track">
-            <BookOpen size={18} aria-hidden="true" className="text-ink-3" />
-          </span>
-        )}
-        <span className="flex min-w-0 flex-1 flex-col gap-px">
-          <span className="truncate text-base font-semibold text-ink">{recipe.name}</span>
-          {recipe.tags?.length > 0 && <span className="truncate text-[13px] text-ink-2">{recipe.tags.slice(0, 3).join(', ')}</span>}
+    <li className="border-t border-hairline">
+      <button type="button" aria-label={`Add ${recipe.name}`} disabled={disabled} onClick={onPick} className="flex min-h-[66px] w-full items-center gap-3.5 text-left disabled:opacity-40">
+        <RecipePhoto src={recipe.image_url} size={160} className="h-[50px] w-[50px] rounded-sm2" />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-semibold">{recipe.name}</span>
+          {detail && <span className="block truncate text-sm text-ink-2">{detail}</span>}
         </span>
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-planning text-white">
-          <Plus size={20} strokeWidth={2.2} aria-hidden="true" />
-        </span>
+        <Plus size={20} aria-hidden="true" />
       </button>
     </li>
   )
@@ -81,38 +70,25 @@ function AddPickForm({ initialSection, sections, recipes, plannedFor, onAdd, onC
 
   return (
     <div className="flex flex-col gap-4 pb-2">
-      <fieldset>
-        <legend className="mb-1.5 block text-[13px] font-semibold text-ink-2">{plannedFor ? "Who's cooking" : 'Add to'}</legend>
-        <div className="flex flex-wrap gap-1.5">
-          {sections.map(s => (
-            <Pill key={s} active={section === s} activeClass="bg-accent-planning text-white" onClick={() => setSection(s)}>{s}</Pill>
-          ))}
-        </div>
-      </fieldset>
+      {plannedFor ? (
+        <CookPicker value={section} onChange={setSection} />
+      ) : (
+        <FieldGroup label="Add to">
+          <PillGroup options={sections} value={section} onChange={setSection} />
+        </FieldGroup>
+      )}
 
-      <SegmentedControl label="How to add" options={MODES} value={mode} onChange={setMode} activeClass="text-accent-planning" />
+      <SegmentedControl label="How to add" options={MODES} value={mode} onChange={setMode} />
 
       {mode === 'cookbook' ? (
-        <div className="flex flex-col gap-3">
-          <div className="flex items-center gap-2 rounded-bar border border-hairline bg-surface py-0.5 pl-3.5 pr-2">
-            <Search size={20} aria-hidden="true" className="shrink-0 text-ink-3" />
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search recipes"
-              aria-label="Search recipes"
-              enterKeyHint="search"
-              autoComplete="off"
-              className="h-10 min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-ink-3"
-            />
-          </div>
+        <div className="flex flex-col gap-2.5">
+          <SearchBar label="Search recipes" placeholder="Search recipes" value={search} onChange={(e) => setSearch(e.target.value)} enterKeyHint="search" />
           {recipes.length === 0 ? (
-            <EmptyState icon={BookOpen} title="No recipes yet" hint="Import one in the Cookbook, or add a quick idea" className="py-8" />
+            <EmptyState icon={BookOpen} title="No recipes yet" hint="Import one in the Cookbook, or add a quick idea." />
           ) : filtered.length === 0 ? (
-            <EmptyState icon={Search} title="No matches" hint="Try a shorter word, or add it as a quick idea" className="py-8" />
+            <EmptyState icon={Search} title="No matches" hint="Try a shorter word, or add it as a quick idea." />
           ) : (
-            <ul className="flex flex-col gap-1.5">
+            <ul>
               {filtered.map(r => (
                 <RecipeChoice
                   key={r.id}
@@ -132,7 +108,7 @@ function AddPickForm({ initialSection, sections, recipes, plannedFor, onAdd, onC
           <Field label="Notes" htmlFor="pick-notes">
             <Input id="pick-notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Use the leftover chicken" />
           </Field>
-          <Button type="submit" className="bg-accent-planning" disabled={!name.trim() || adding}>
+          <Button type="submit" disabled={!name.trim() || adding}>
             {adding ? 'Adding' : plannedFor ? 'Plan it' : `Add to ${section}`}
           </Button>
         </form>

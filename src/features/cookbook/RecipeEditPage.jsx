@@ -2,12 +2,10 @@ import { useParams, useNavigate } from 'react-router'
 import { BookOpen } from 'lucide-react'
 import { useAuth } from '../../hooks/useAuth'
 import { useRecipes, useRecipe } from '../../hooks/useRecipes'
-import { PageHeader } from '../../components/ui/PageHeader'
-import { Button } from '../../components/ui/Button'
+import { SubPageHeader } from '../../components/ui/BackButton'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { ListSkeleton } from '../../components/ui/Skeleton'
 import { toast } from '../../components/ui/Toast'
-import { BackLink } from './BackLink'
 import { RecipeForm } from './RecipeForm'
 import { draftFromRecipe } from './recipeDraft'
 import { scanPhotos } from './recipeScan'
@@ -37,9 +35,8 @@ export default function RecipeEditPage() {
   }
 
   return (
-    <div className="flex flex-col gap-4 px-5 pt-1.5">
-      <BackLink onClick={back} label={recipe?.name || 'Recipe'} />
-      <PageHeader title="Edit recipe" subtitle={recipe?.name} />
+    <div className="flex flex-col gap-5 px-5">
+      <SubPageHeader title="Edit recipe" label="Back to the recipe" onClick={back} />
       {full ? (
         <RecipeForm
           key={full.id}
@@ -50,10 +47,10 @@ export default function RecipeEditPage() {
           imagePathPrefix={id}
           idPrefix="edit"
           scanner={scanPhotos}
-          footer={<Button variant="secondary" onClick={back}>Cancel</Button>}
+          onCancel={back}
         />
       ) : error && !recipe ? (
-        <EmptyState icon={BookOpen} title="Recipe not found" hint="It may have been deleted from another phone" />
+        <EmptyState icon={BookOpen} title="Recipe not found" hint="It may have been deleted from another phone." />
       ) : (
         <ListSkeleton />
       )}

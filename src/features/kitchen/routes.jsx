@@ -1,6 +1,6 @@
 import { Route, Navigate } from 'react-router'
 import Kitchen from '../../pages/Kitchen'
-import { readLastLocation } from './locationTheme'
+import { readLastLocation } from './locations'
 
 function KitchenIndex() {
   return <Navigate to={`/kitchen/${readLastLocation()}`} replace />

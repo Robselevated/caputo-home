@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { ShoppingCart, ReceiptText, Bell } from 'lucide-react'
+import { ShoppingCart, ReceiptText, Bell, ShoppingBasket } from 'lucide-react'
 import { useAuth } from '../../hooks/useAuth'
 import { useGroceryList } from '../../hooks/useGroceryList'
 import { useRecentlyBought } from '../../hooks/useRecentlyBought'
@@ -7,6 +7,8 @@ import { useItemHistory } from '../../hooks/useItemHistory'
 import { useScanSession } from '../../hooks/useScanSession'
 import { usePushNotifications } from '../../hooks/usePushNotifications'
 import { useDeleteWithUndo } from '../../hooks/useDeleteWithUndo'
+import { Button } from '../../components/ui/Button'
+import { Card } from '../../components/ui/Card'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { Pill } from '../../components/ui/Pill'
 import { EmptyState } from '../../components/ui/EmptyState'
@@ -18,9 +20,10 @@ import { STORES, getDefaultStore } from '../../lib/constants'
 import { GroceryAddBar } from './GroceryAddBar'
 import { GroceryStoreGroup } from './GroceryStoreGroup'
 import { GroceryItemEditSheet } from './GroceryItemEditSheet'
+import { ShoppingView } from './ShoppingView'
 import { RecentlyBought } from './RecentlyBought'
 import { usePendingCheckOff } from './usePendingCheckOff'
-import { storeTheme, storeLabel } from './storeTheme'
+import { storeLabel } from './storeTheme'
 
 // Renamed when notifications started working, so a phone that said "Not now"
 // to the old ones is asked once more.
@@ -45,6 +48,7 @@ export default function GroceryPage() {
 
   const [storeFilter, setStoreFilter] = useState(null)
   const [editing, setEditing] = useState(null)
+  const [shopping, setShopping] = useState(null)
   const [showNotifBanner, setShowNotifBanner] = useState(false)
 
   const { check } = usePendingCheckOff({
@@ -82,12 +86,13 @@ export default function GroceryPage() {
     return stores.filter(s => groups.has(s)).map(s => [s, sortRows(groups.get(s))])
   }, [visible, stores, storeFilter])
 
-  const openCount = visible.filter(i => !i.checked).length
+  const open = visible.filter(i => !i.checked)
+  const openStores = new Set(open.map(i => storeLabel(i.store))).size
   const subtitle = loading && items.length === 0
     ? 'Loading your list'
-    : openCount === 0
-      ? 'Nothing on the list'
-      : `${openCount} item${openCount === 1 ? '' : 's'} in ${stores.length} store${stores.length === 1 ? '' : 's'}`
+    : open.length
+      ? `${open.length} thing${open.length === 1 ? '' : 's'} to get at ${openStores} store${openStores === 1 ? '' : 's'}`
+      : visible.length ? 'Everything is checked off' : 'Nothing on the list'
 
   const handleAdd = async (name) => {
     const res = await addItem({ name, qty: 1, unit: '', store: getDefaultStore(name), notes: '', userId })
@@ -120,14 +125,14 @@ export default function GroceryPage() {
   }
 
   return (
-    <div className="flex flex-col gap-4 px-5 pt-1.5">
+    <div className="flex flex-col gap-4 px-5">
       {showNotifBanner && (
-        <div className="flex items-center gap-3 rounded-row bg-surface py-2.5 pl-3.5 pr-2 shadow-soft">
-          <Bell size={20} aria-hidden="true" className="shrink-0 text-accent-grocery" />
-          <p className="flex-1 text-[13px] text-ink">Get a nudge when the list changes?</p>
-          <button type="button" onClick={enableNotifications} className="h-10 rounded-full bg-accent-grocery px-3.5 text-[13px] font-semibold text-white">Turn on</button>
-          <button type="button" onClick={dismissNotifications} className="h-10 rounded-full px-2.5 text-[13px] font-semibold text-ink-2">Not now</button>
-        </div>
+        <Card className="flex items-center gap-2 py-2 pl-3.5 pr-1.5">
+          <Bell size={20} aria-hidden="true" className="shrink-0" />
+          <p className="flex-1 text-sm font-semibold text-ink">Get a nudge when the list changes?</p>
+          <Button size="sm" onClick={enableNotifications}>Turn on</Button>
+          <Button size="sm" variant="ghost" className="!px-2" onClick={dismissNotifications}>Not now</Button>
+        </Card>
       )}
 
       <PageHeader
@@ -143,32 +148,21 @@ export default function GroceryPage() {
         }
       />
 
-      <GroceryAddBar onAdd={handleAdd} getSuggestions={getSuggestions} accentClass="bg-accent-grocery" />
+      <GroceryAddBar onAdd={handleAdd} getSuggestions={getSuggestions} />
 
       {stores.length > 1 && (
-        <div role="group" aria-label="Filter by store" className="-mx-5 flex gap-1.5 overflow-x-auto px-5 no-scrollbar">
+        <div role="group" aria-label="Filter by store" className="-mx-5 -mt-1 flex gap-2 overflow-x-auto px-5 no-scrollbar">
           <Pill active={!storeFilter} onClick={() => setStoreFilter(null)}>All</Pill>
-          {stores.map((s) => {
-            const t = storeTheme(s)
-            return (
-              <Pill
-                key={s}
-                active={storeFilter === s}
-                activeClass={`${t.accentBg} text-white`}
-                inactiveClass={`${t.tile} ${t.ink}`}
-                onClick={() => setStoreFilter(storeFilter === s ? null : s)}
-              >
-                {s}
-              </Pill>
-            )
-          })}
+          {stores.map((s) => (
+            <Pill key={s} active={storeFilter === s} onClick={() => setStoreFilter(storeFilter === s ? null : s)}>{s}</Pill>
+          ))}
         </div>
       )}
 
       {loading && items.length === 0 ? (
         <ListSkeleton />
       ) : grouped.length === 0 ? (
-        <EmptyState icon={ShoppingCart} title={storeFilter ? `Nothing for ${storeFilter}` : 'Nothing on the list'} hint={storeFilter ? 'Tap All to see every store' : 'Type something above and tap Add'} />
+        <EmptyState icon={ShoppingCart} title={storeFilter ? `Nothing for ${storeFilter}` : 'Nothing on the list'} hint={storeFilter ? 'Tap All to see every store' : 'Type something above and tap Add.'} />
       ) : (
         grouped.map(([store, rows]) => (
           <GroceryStoreGroup
@@ -183,9 +177,26 @@ export default function GroceryPage() {
         ))
       )}
 
+      {open.length > 0 && (
+        <Button onClick={() => setShopping(open.some(i => storeLabel(i.store) === storeFilter) ? storeFilter : stores.find(s => open.some(i => storeLabel(i.store) === s)))}>
+          <ShoppingBasket size={19} aria-hidden="true" />Start shopping
+        </Button>
+      )}
+
       <RecentlyBought items={recentItems} onAddBack={(item) => addBackToList(item, userId)} />
 
       <GroceryItemEditSheet item={editing} onClose={() => setEditing(null)} onSave={handleSave} onDelete={requestDelete} />
+
+      {shopping && (
+        <ShoppingView
+          items={visible}
+          stores={stores}
+          initialStore={shopping}
+          onCheck={check}
+          onPutBack={(item) => addBackToList({ ...item, checked: false }, userId)}
+          onClose={() => setShopping(null)}
+        />
+      )}
 
       {results && (
         <ReceiptReview

@@ -8,17 +8,17 @@ import { loadGoogleMaps, hasMapsKey, onAuthFailure } from './googleMaps'
 // Hidden entirely when there's no key, no place id, or Google refuses the
 // request, so the page never shows a broken box.
 
-// Match the app: its fonts, surface, and the Date Night accent for links.
+// Match the app: its fonts, surface, and olive for links.
 const STYLE = {
   width: '100%',
   border: 'none',
   colorScheme: 'light',
-  '--gmp-mat-font-family': '"Be Vietnam Pro", system-ui, sans-serif',
-  '--gmp-mat-color-surface': '#FFFFFF',
-  '--gmp-mat-color-on-surface': '#2C2F30',
-  '--gmp-mat-color-on-surface-variant': '#5E6464',
-  '--gmp-mat-color-primary': '#A3214A',
-  '--gmp-mat-color-outline-decorative': '#E9EDED',
+  '--gmp-mat-font-family': 'Figtree, system-ui, sans-serif',
+  '--gmp-mat-color-surface': '#FFFEFB',
+  '--gmp-mat-color-on-surface': '#2B2B21',
+  '--gmp-mat-color-on-surface-variant': '#66634F',
+  '--gmp-mat-color-primary': '#5A5D40',
+  '--gmp-mat-color-outline-decorative': '#EAE3D3',
 }
 
 export function PlaceDetailsCard({ placeId }) {
@@ -50,7 +50,7 @@ export function PlaceDetailsCard({ placeId }) {
   if (status === 'hidden') return null
 
   return (
-    <section aria-label="Google profile" className="overflow-hidden rounded-tile bg-surface shadow-soft">
+    <section aria-label="Google profile" className="overflow-hidden rounded-tile border border-hairline bg-surface">
       {status === 'ready' ? (
         <gmp-place-details ref={el} style={STYLE}>
           <gmp-place-details-place-request place={placeId} />

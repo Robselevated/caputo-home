@@ -1,8 +1,7 @@
 import { useState } from 'react'
 import { Button } from '../../components/ui/Button'
-import { Field } from '../../components/ui/Field'
+import { Field, Textarea } from '../../components/ui/Field'
 import { toast } from '../../components/ui/Toast'
-import { Textarea } from './Textarea'
 import { parseRecipeText } from '../../hooks/useRecipes'
 import { looksLikeIngredientList, draftFromPastedList } from './pasteText'
 
@@ -49,8 +48,8 @@ export default function PasteTextForm({ onParsed, onLocalList, busy = false }) {
           spellCheck={false}
         />
       </Field>
-      <Button type="submit" className="bg-accent-cookbook" disabled={disabled}>{reading ? 'Reading' : 'Read this text'}</Button>
-      <p className="text-[13px] text-ink-2">A plain ingredient list fills in instantly. Anything else is read by the assistant, about 10 seconds.</p>
+      <Button type="submit" disabled={disabled}>{reading ? 'Reading' : 'Read this text'}</Button>
+      <p className="text-sm text-ink-2">A plain ingredient list fills in instantly. Anything else is read by the assistant, about 10 seconds.</p>
     </form>
   )
 }

@@ -3,11 +3,14 @@ import { useNavigate, useSearchParams } from 'react-router'
 import { BookOpen, Plus, RefreshCw, Search } from 'lucide-react'
 import { useAuth } from '../../hooks/useAuth'
 import { useRecipes } from '../../hooks/useRecipes'
+import { useRecipeKitchen } from '../../hooks/useRecipeKitchen'
 import { useIngredientCoverage } from '../../hooks/useIngredientCoverage'
 import { PageHeader } from '../../components/ui/PageHeader'
 import { IconButton } from '../../components/ui/IconButton'
 import { Button } from '../../components/ui/Button'
 import { Pill } from '../../components/ui/Pill'
+import { SearchBar } from '../../components/ui/Field'
+import { SectionTitle } from '../../components/ui/Card'
 import { Sheet } from '../../components/ui/Sheet'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { toast } from '../../components/ui/Toast'
@@ -24,6 +27,7 @@ export default function CookbookPage() {
   const userId = user?.id
   const { recipes, loading, importRecipe, reimportRecipe, createRecipe } = useRecipes(householdId)
   const coverage = useIngredientCoverage(householdId, recipes)
+  const { ingredientsOf } = useRecipeKitchen(householdId)
 
   // The tab lives in the URL so coming back from a recipe lands on it again.
   const [params, setParams] = useSearchParams()
@@ -51,10 +55,10 @@ export default function CookbookPage() {
   // All (and search, across everything) is the grid; a tab is a swipe row
   // with the same recipes as a grid underneath, for scrolling instead.
   const query = search.trim().toLowerCase()
-  const gridRecipes = useMemo(
-    () => recipes.filter(r => !query || r.name.toLowerCase().includes(query)).sort((a, b) => a.name.localeCompare(b.name)),
-    [recipes, query]
-  )
+  const gridRecipes = useMemo(() => {
+    const matches = (r) => r.name.toLowerCase().includes(query) || ingredientsOf(r.id).some(n => n.toLowerCase().includes(query))
+    return recipes.filter(r => !query || matches(r)).sort((a, b) => a.name.localeCompare(b.name))
+  }, [recipes, query, ingredientsOf])
   const showTab = tab && !query
   const tabRecipes = showTab ? collections.get(tab.key) : []
 
@@ -69,6 +73,8 @@ export default function CookbookPage() {
     : recipes.length === 0
       ? 'No recipes yet'
       : `${plural(recipes.length, 'recipe')}${readyIds.size ? `, ${readyIds.size} ready to cook` : ''}`
+
+  const open = (recipe) => navigate(`/cookbook/${recipe.id}`)
 
   const handleImport = async (url) => {
     const res = await importRecipe(url, userId)
@@ -132,37 +138,25 @@ export default function CookbookPage() {
   }
 
   return (
-    <div className="flex flex-col gap-4 px-5 pt-1.5">
+    <div className="flex flex-col gap-4 px-5">
       <PageHeader
         title="Cookbook"
         subtitle={subtitle}
         action={
-          <IconButton label="Add a recipe" variant="fill" size={44} className="bg-accent-cookbook" onClick={() => setAdding(true)}>
-            <Plus size={22} strokeWidth={2.2} aria-hidden="true" />
+          <IconButton label="Add a recipe" variant="control" size={46} onClick={() => setAdding(true)}>
+            <Plus size={21} aria-hidden="true" />
           </IconButton>
         }
       />
 
-      <div className="flex items-center gap-2 rounded-tile bg-surface py-1.5 pl-4 pr-4 shadow-soft">
-        <Search size={20} aria-hidden="true" className="shrink-0 text-ink-3" />
-        <input
-          type="search"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search recipes"
-          aria-label="Search recipes"
-          enterKeyHint="search"
-          autoComplete="off"
-          className="h-11 min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-ink-3"
-        />
-      </div>
+      <SearchBar label="Search recipes" placeholder="Recipe or ingredient" value={search} onChange={(e) => setSearch(e.target.value)} enterKeyHint="search" />
 
       {recipes.length > 0 && !query && (
-        <div role="group" aria-label="Recipe tabs" className="-mx-5 flex gap-1.5 overflow-x-auto px-5 no-scrollbar">
-          <Pill active={!tab} activeClass="bg-accent-cookbook text-white" onClick={() => setTab(null)}>All</Pill>
+        <div role="group" aria-label="Recipe tabs" className="-mx-5 -mt-1 flex gap-2 overflow-x-auto px-5 no-scrollbar">
+          <Pill active={!tab} onClick={() => setTab(null)}>All</Pill>
           {COLLECTIONS.map(c => (
-            <Pill key={c.key} active={tab?.key === c.key} activeClass="bg-accent-cookbook text-white" onClick={() => setTab(c.key)}>
-              {c.label} <span className="opacity-70">{collections.get(c.key).length}</span>
+            <Pill key={c.key} active={tab?.key === c.key} onClick={() => setTab(c.key)}>
+              {c.label} <span className="ml-0.5 font-medium">{collections.get(c.key).length}</span>
             </Pill>
           ))}
         </div>
@@ -172,30 +166,34 @@ export default function CookbookPage() {
         <GridSkeleton />
       ) : showTab ? (
         tabRecipes.length === 0 ? (
-          <EmptyState icon={BookOpen} title={`Nothing in ${tab.label} yet`} hint={tab.empty ?? 'Add a recipe and it will show up here'} />
+          <EmptyState icon={BookOpen} title={`Nothing in ${tab.label} yet`} hint={`${tab.empty ?? 'Add a recipe and it will show up here'}.`} />
         ) : (
           <>
-            <RecipeShelf title={tab.title ?? tab.label} recipes={tabRecipes} coverage={coverage} refreshingId={refreshingId} onOpen={(r) => navigate(`/cookbook/${r.id}`)} onRefresh={handleRefresh} />
-            <section aria-label={`Every ${tab.label} recipe`} className="pt-2">
-              <RecipeGrid recipes={tabRecipes} coverage={coverage} refreshingId={refreshingId} onOpen={(r) => navigate(`/cookbook/${r.id}`)} onRefresh={handleRefresh} />
+            <RecipeShelf key={tab.key} title={tab.title ?? tab.label} recipes={tabRecipes} onOpen={open} />
+            <section aria-label={`Every ${tab.label} recipe`}>
+              <RecipeGrid recipes={tabRecipes} coverage={coverage} refreshingId={refreshingId} onOpen={open} onRefresh={handleRefresh} />
             </section>
           </>
         )
       ) : gridRecipes.length === 0 ? (
         <EmptyState
-          icon={BookOpen}
+          icon={query ? Search : BookOpen}
           title={query ? 'No recipes match' : 'No recipes yet'}
-          hint={query ? 'Try a shorter word' : 'Tap + to add one from a link, by typing, or from a photo'}
+          hint={query ? 'Try a shorter word.' : 'Tap the plus to add one from a link, by typing, or from a photo.'}
         />
       ) : (
-        <section aria-label={query ? 'Search results' : 'All recipes'}>
-          <RecipeGrid recipes={gridRecipes} coverage={coverage} refreshingId={refreshingId} onOpen={(r) => navigate(`/cookbook/${r.id}`)} onRefresh={handleRefresh} />
+        <>
+        {!query && collections.get('ready').length > 0 && <RecipeShelf key="all" title="Ready to cook now" recipes={collections.get('ready')} onOpen={open} />}
+        <section aria-label={query ? 'Search results' : 'All recipes'} className="mt-1">
+          <SectionTitle className="mb-2.5">{query ? 'Search results' : 'Every recipe'}</SectionTitle>
+          <RecipeGrid recipes={gridRecipes} coverage={coverage} refreshingId={refreshingId} onOpen={open} onRefresh={handleRefresh} />
         </section>
+        </>
       )}
 
       {gaps.length > 0 && !filtering && (
         <Button variant="ghost" onClick={() => setConfirmBulk(true)} disabled={!!bulk}>
-          <RefreshCw size={18} aria-hidden="true" className={bulk ? 'animate-spin' : ''} />
+          <RefreshCw size={19} aria-hidden="true" className={bulk ? 'animate-spin' : ''} />
           {bulk ? `Checking ${bulk.current} of ${bulk.total}` : `Fill in ${plural(gaps.length, 'recipe')} missing details`}
         </Button>
       )}
@@ -209,11 +207,11 @@ export default function CookbookPage() {
         footer={
           <div className="flex gap-2">
             <Button variant="secondary" className="flex-1" onClick={() => setConfirmBulk(false)}>Not now</Button>
-            <Button className="flex-1 bg-accent-cookbook" onClick={runBulk}>Fill them in</Button>
+            <Button className="flex-1" onClick={runBulk}>Fill them in</Button>
           </div>
         }
       >
-        <p className="pb-2 text-[15px] text-ink-2">
+        <p className="pb-2 text-ink-2">
           This reads the original links again for {plural(gaps.length, 'recipe')} with no photo or cooking time. It only fills in what is blank. Nothing you have is changed.
         </p>
       </Sheet>
