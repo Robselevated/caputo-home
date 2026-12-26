@@ -8,7 +8,7 @@ import { Field, Select } from '../../components/ui/Field'
 import { supabase } from '../../lib/supabase'
 import { queryClient } from '../../lib/queryClient'
 import { keys, STALE } from '../../queries/keys'
-import { fetchGroceryItems } from '../../queries/fetchers'
+import { fetchGroceryWithPending } from '../../queries/pending'
 import { LOCATIONS, LOCATION_LABELS, locationTheme } from '../kitchen/locationTheme'
 import { ScanItemRow } from './ScanItemRow'
 import { prepareItems, toConfirmed, withLocation } from './scanItems'
@@ -45,7 +45,7 @@ export default function ReceiptReview({ items, onConfirm, onCancel, householdId 
   // Same cache entry the Grocery page reads, so this is free when it is warm.
   const { data: grocery = EMPTY } = useQuery({
     queryKey: keys.grocery(householdId),
-    queryFn: () => fetchGroceryItems(supabase, householdId),
+    queryFn: () => fetchGroceryWithPending(supabase, householdId),
     enabled: !!householdId,
     staleTime: STALE.grocery,
   })

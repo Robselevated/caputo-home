@@ -79,7 +79,9 @@ export default defineConfig({
         skipWaiting: false,
         clientsClaim: false,
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
-        globIgnores: ['**/icon-512.png', '**/apple-touch-icon.png'],
+        globIgnores: ['**/icon-512.png', '**/apple-touch-icon.png', '**/push-sw.js'],
+        // Shows grocery notifications (public/push-sw.js).
+        importScripts: ['/push-sw.js'],
         runtimeCaching: [
           {
             urlPattern: /^https:\/\/.*\.supabase\.co\/auth\/.*/i,

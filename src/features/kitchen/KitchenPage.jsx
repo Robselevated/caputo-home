@@ -43,6 +43,7 @@ export default function KitchenPage({ location }) {
   const theme = locationTheme(location)
   const label = LOCATION_LABELS[location]
   const lower = label.toLowerCase()
+  const home = location === 'home_goods'
   const { user, profile } = useAuth()
   const householdId = profile?.household_id
   const userId = user?.id
@@ -85,7 +86,7 @@ export default function KitchenPage({ location }) {
   const subtitle = loading && items.length === 0
     ? 'Loading'
     : total === 0
-      ? `Nothing in the ${lower} yet`
+      ? (home ? 'No home goods yet' : `Nothing in the ${lower} yet`)
       : `${label}, ${total} item${total === 1 ? '' : 's'}`
 
   const handleQty = (item, delta) => {
@@ -106,7 +107,7 @@ export default function KitchenPage({ location }) {
     const res = await addItem({ ...values, userId })
     if (res?.merged) {
       const total = res.item?.qty
-      toast({ message: `${values.name} was already in the ${lower}${total != null ? `, now ${total}` : ''}` })
+      toast({ message: `${values.name} was already in ${home ? '' : 'the '}${lower}${total != null ? `, now ${total}` : ''}` })
     }
   }
   const toggle = (cat) => setCollapsed(prev => {
@@ -122,7 +123,7 @@ export default function KitchenPage({ location }) {
       <PageHeader
         title="Kitchen"
         subtitle={subtitle}
-        action={<PhotoScanner label={`Scan the ${lower}`} icon={Camera} scanning={scanning} onCapture={(file) => uploadAndScan(file, location, userId)} />}
+        action={<PhotoScanner label={home ? 'Scan home goods' : `Scan the ${lower}`} icon={Camera} scanning={scanning} onCapture={(file) => uploadAndScan(file, location, userId)} />}
       />
 
       {fresh.ready && fresh.count > 0 && !fresh.dismissedToday && (
@@ -147,7 +148,7 @@ export default function KitchenPage({ location }) {
           autoComplete="off"
           className="h-11 min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-ink-3"
         />
-        <IconButton label={`Add a ${lower} item`} variant="fill" size={44} className={`${theme.accentBg} !rounded-bar`} onClick={() => setAdding(true)}>
+        <IconButton label={home ? 'Add a home item' : `Add a ${lower} item`} variant="fill" size={44} className={`${theme.accentBg} !rounded-bar`} onClick={() => setAdding(true)}>
           <Plus size={22} strokeWidth={2.2} aria-hidden="true" />
         </IconButton>
       </div>
@@ -157,7 +158,7 @@ export default function KitchenPage({ location }) {
       {loading && items.length === 0 ? (
         <ListSkeleton />
       ) : grouped.length === 0 ? (
-        <EmptyState icon={PackageOpen} title={search ? 'No matches' : `The ${lower} is empty`} hint={search ? 'Try a shorter word' : 'Tap + to add something, or scan a shelf'} />
+        <EmptyState icon={PackageOpen} title={search ? 'No matches' : home ? 'No home goods yet' : `The ${lower} is empty`} hint={search ? 'Try a shorter word' : 'Tap + to add something, or scan a shelf'} />
       ) : (
         <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[restrictToVerticalAxis]} accessibility={{ screenReaderInstructions: DRAG_INSTRUCTIONS }} onDragEnd={({ active, over }) => { if (over && active.id !== over.id) reorder(active.id, over.id) }}>
           <SortableContext items={grouped.map(([c]) => c)} strategy={verticalListSortingStrategy}>

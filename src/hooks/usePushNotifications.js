@@ -28,82 +28,77 @@ function getPermission() {
   }
 }
 
-export function usePushNotifications(userId) {
+// Both phones share one login, so a subscription belongs to the phone, not the
+// account: one push_devices row per endpoint.
+async function saveDevice(sub, userId, householdId) {
+  const { error } = await supabase.from('push_devices').upsert({
+    user_id: userId,
+    household_id: householdId,
+    endpoint: sub.endpoint,
+    subscription: sub.toJSON(),
+  }, { onConflict: 'endpoint' })
+  return error ?? null
+}
+
+export function usePushNotifications(userId, householdId) {
   const [permission, setPermission] = useState(getPermission)
   const [subscribed, setSubscribed] = useState(false)
 
+  // A phone that already said yes registers itself on open, so nobody has to
+  // turn notifications on a second time.
   useEffect(() => {
-    if (!pushSupported) return
-    checkSubscription()
-  }, [])
-
-  const checkSubscription = async () => {
-    try {
-      const reg = await navigator.serviceWorker.ready
-      const sub = await reg.pushManager.getSubscription()
-      setSubscribed(!!sub)
-    } catch {
-      // Service worker not ready yet
-    }
-  }
+    if (!pushSupported || !userId || !householdId || getPermission() !== 'granted') return
+    subscribe()
+  }, [userId, householdId]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const requestPermission = async () => {
     if (!pushSupported) return false
-
     try {
       const result = await Notification.requestPermission()
       setPermission(result)
-
-      if (result === 'granted') {
-        await subscribe()
-        return true
-      }
+      if (result === 'granted') return await subscribe()
     } catch (err) {
       console.warn('Push permission request failed:', err)
     }
     return false
   }
 
-  const subscribe = async () => {
-    let sub
+  async function subscribe() {
     try {
       const reg = await navigator.serviceWorker.ready
-      sub = await reg.pushManager.subscribe({
+      const existing = await reg.pushManager.getSubscription()
+      const sub = existing ?? await reg.pushManager.subscribe({
         userVisibleOnly: true,
         applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
       })
-
-      const { error } = await supabase
-        .from('users')
-        .update({ push_subscription: sub.toJSON() })
-        .eq('id', userId)
-
+      const error = await saveDevice(sub, userId, householdId)
       if (error) {
         console.error('Failed to save push subscription:', error.message)
-        // Roll back the browser-side subscription so we don't leak an
-        // endpoint the server will never push to.
-        try { await sub.unsubscribe() } catch {}
-        return
+        // A fresh one the server never heard of would only leak; an existing
+        // one stays and is saved on the next open.
+        if (!existing) { try { await sub.unsubscribe() } catch { /* already gone */ } }
+        return false
       }
       setSubscribed(true)
+      return true
     } catch (err) {
       console.error('Push subscription failed:', err)
-      if (sub) {
-        try { await sub.unsubscribe() } catch {}
-      }
+      return false
     }
   }
 
-  const sendPushNotification = async (householdId, changedByUserId, action, itemName) => {
+  const sendPushNotification = async (action, itemName) => {
     try {
+      const reg = pushSupported ? await navigator.serviceWorker.getRegistration() : null
+      const own = await reg?.pushManager?.getSubscription()
       await authFetch('/.netlify/functions/send-push', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           household_id: householdId,
-          changed_by_user_id: changedByUserId,
           action,
           item_name: itemName,
+          from_endpoint: own?.endpoint ?? null,
         }),
       })
     } catch {

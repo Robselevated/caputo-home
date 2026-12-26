@@ -8,7 +8,8 @@ export const isKitchenPath = (p) => /^\/(kitchen|fridge|freezer|pantry)(\/|$)/.t
 
 // Segment labels use the location ink, not the accent: the pantry amber is a
 // graphics colour and fails text contrast on white.
-const SEGMENTS = LOCATIONS.map(l => ({ value: l, label: LOCATION_LABELS[l], activeClass: locationTheme(l).ink }))
+// Four across a phone: "Home goods" shortens to fit.
+const SEGMENTS = LOCATIONS.map(l => ({ value: l, label: l === 'home_goods' ? 'Home' : LOCATION_LABELS[l], activeClass: locationTheme(l).ink }))
 
 // Height the Kitchen's location row adds to the bar (pt-2 + the 48px control).
 // Published as --nav-extra so the page padding and toasts clear it too.

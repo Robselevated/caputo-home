@@ -1,31 +1,29 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
-import { queueWrite } from '../lib/db'
-import { toastNotQueued } from '../lib/offlineToasts'
+import { shouldQueue, queueNow, queueAfterFailure } from '../lib/writeQueue'
 import { toast } from '../components/ui/Toast'
 import { checkOffGroceryItem, checkOffParams } from '../lib/checkOff'
 import { upsertById, removeById } from '../lib/realtimeCache'
 import { keys, STALE } from '../queries/keys'
-import { fetchGroceryItems } from '../queries/fetchers'
+import { fetchGroceryWithPending } from '../queries/pending'
 import { insertGroceryItem, updateGroceryItem, deleteGroceryItem, setGrocerySortOrder } from '../queries/writes'
 import { invalidateDebounced } from '../queries/invalidate'
 
-const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false
 const EMPTY = []
 
 const byOrder = (rows) => [...rows].sort((a, b) =>
   (a.sort_order ?? 0) - (b.sort_order ?? 0) || String(a.created_at ?? '').localeCompare(String(b.created_at ?? '')))
 
 // Grocery list on the shared query cache. Every write is optimistic (the row
-// changes before the request), rolls back with a toast on failure, and queues
-// when offline. Realtime patches arrive through RealtimeProvider.
+// changes before the request), rolls back with a toast when the server says no,
+// and queues when offline or when the request never got through. Realtime patches arrive through RealtimeProvider.
 export function useGroceryList(householdId) {
   const qc = useQueryClient()
   const key = keys.grocery(householdId)
 
   const { data: items = EMPTY, isPending } = useQuery({
     queryKey: key,
-    queryFn: () => fetchGroceryItems(supabase, householdId),
+    queryFn: () => fetchGroceryWithPending(supabase, householdId),
     enabled: !!householdId,
     staleTime: STALE.grocery,
   })
@@ -63,11 +61,8 @@ export function useGroceryList(householdId) {
     await qc.cancelQueries({ queryKey: key })
     setAll(prev => byOrder([...prev, { ...row, created_at: new Date().toISOString() }]))
 
-    if (isOffline()) {
-      const queued = await queueWrite({ type: 'insert', data: row })
-      if (!queued) toastNotQueued()
-      return { error: null, queued }
-    }
+    const op = { type: 'insert', data: row }
+    if (await shouldQueue()) return queueNow(op)
 
     try {
       const saved = await insertGroceryItem(supabase, row)
@@ -79,6 +74,7 @@ export function useGroceryList(householdId) {
         .catch(() => {})
       return { error: null }
     } catch (error) {
+      if (await queueAfterFailure(error, op)) return { error: null, queued: true }
       takeOut(row.id)
       toast({ message: `Couldn't add ${cleanName}`, tone: 'error' })
       return { error }
@@ -91,15 +87,13 @@ export function useGroceryList(householdId) {
     const prevRow = findRow(item.id) ?? item
     takeOut(item.id)
 
-    if (isOffline()) {
-      const { location, category, unit } = checkOffParams(item)
-      const queued = await queueWrite({ type: 'check', item: { ...item }, householdId, userId, location, category, unit })
-      if (!queued) toastNotQueued()
-      return { error: null, queued }
-    }
+    const place = checkOffParams(item, qc.getQueryData(keys.inventory(householdId)))
+    const op = { type: 'check', item: { ...item }, householdId, userId, ...place }
+    if (await shouldQueue()) return queueNow(op)
 
-    const { error } = await checkOffGroceryItem(supabase, { item, householdId, userId })
+    const { error } = await checkOffGroceryItem(supabase, { item, householdId, userId, place })
     if (error) {
+      if (await queueAfterFailure(error, op)) return { error: null, queued: true }
       console.error('Check-off failed:', error)
       // Back as an open row, not the checked one that was tapped: a checked row
       // with no undo window would uncheck on the next tap instead of retrying.
@@ -126,16 +120,14 @@ export function useGroceryList(householdId) {
     const prevRow = findRow(id)
     setAll(prev => byOrder(prev.map(i => (i.id === id ? { ...i, ...fullChanges } : i))))
 
-    if (isOffline()) {
-      const queued = await queueWrite({ type: 'update', itemId: id, changes: fullChanges })
-      if (!queued) toastNotQueued()
-      return { error: null, queued }
-    }
+    const op = { type: 'update', itemId: id, changes: fullChanges }
+    if (await shouldQueue()) return queueNow(op)
 
     try {
       await updateGroceryItem(supabase, id, fullChanges)
       return { error: null }
     } catch (error) {
+      if (await queueAfterFailure(error, op)) return { error: null, queued: true }
       if (prevRow) {
         setAll(prev => byOrder(prev.map(i => {
           if (i.id !== id) return i
@@ -157,16 +149,14 @@ export function useGroceryList(householdId) {
     const prevRow = findRow(id)
     takeOut(id)
 
-    if (isOffline()) {
-      const queued = await queueWrite({ type: 'delete', itemId: id })
-      if (!queued) toastNotQueued()
-      return { error: null, queued }
-    }
+    const op = { type: 'delete', itemId: id }
+    if (await shouldQueue()) return queueNow(op)
 
     try {
       await deleteGroceryItem(supabase, id)
       return { error: null }
     } catch (error) {
+      if (await queueAfterFailure(error, op)) return { error: null, queued: true }
       putBack(prevRow)
       toast({ message: `Couldn't delete ${prevRow?.name ?? 'item'}`, tone: 'error' })
       return { error }
@@ -193,16 +183,14 @@ export function useGroceryList(householdId) {
     const positions = new Map(orderedIds.map((id, idx) => [id, idx]))
     setAll(prev => byOrder(prev.map(i => (positions.has(i.id) ? { ...i, sort_order: positions.get(i.id) } : i))))
 
-    if (isOffline()) {
-      const queued = await queueWrite({ type: 'reorder', orderedIds, userId })
-      if (!queued) toastNotQueued()
-      return { error: null, queued }
-    }
+    const op = { type: 'reorder', orderedIds, userId }
+    if (await shouldQueue()) return queueNow(op)
 
     try {
       await setGrocerySortOrder(supabase, orderedIds, userId)
       return { error: null }
     } catch (error) {
+      if (await queueAfterFailure(error, op)) return { error: null, queued: true }
       // reorder is a single writer over the whole list; a snapshot is correct here
       if (snap) qc.setQueryData(key, snap)
       toast({ message: "Couldn't save the new order", tone: 'error' })

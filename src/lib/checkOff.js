@@ -1,8 +1,16 @@
 import { getDefaultLocation, DEFAULT_UNITS } from './constants'
+import { normalizeName } from './normalizeName'
 
-// Where a bought grocery item lands in the kitchen, and with what unit.
-export function checkOffParams(item) {
-  const { location, category } = getDefaultLocation(item?.name)
+// Where a bought grocery item lands in the kitchen, and with what unit. An item
+// the kitchen already has goes where it is kept now, so a fix made by hand
+// sticks; if it is kept in two places, the usual one wins.
+export function checkOffParams(item, inventory = []) {
+  const usual = getDefaultLocation(item?.name)
+  const k = normalizeName(item?.name)
+  const kept = k ? (inventory ?? []).filter(i => normalizeName(i.name) === k) : []
+  const row = kept.find(i => i.location === usual.location) ?? kept[0]
+  const location = row?.location ?? usual.location
+  const category = row?.category ?? usual.category
   const unit = item?.unit || DEFAULT_UNITS[location]?.[category] || 'count'
   return { location, category, unit }
 }
@@ -15,8 +23,8 @@ function escapeLike(s) {
 // (recently_bought + item_history + inventory merge + delete). If the function
 // is not deployed yet (PGRST202) fall back to the legacy multi-request path so a
 // client deploy that races the SQL still works.
-export async function checkOffGroceryItem(client, { item, householdId, userId }) {
-  const { location, category, unit } = checkOffParams(item)
+export async function checkOffGroceryItem(client, { item, householdId, userId, place }) {
+  const { location, category, unit } = place ?? checkOffParams(item)
 
   const { data, error } = await client.rpc('check_off_grocery_item', {
     p_item_id: item.id,

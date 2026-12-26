@@ -50,6 +50,19 @@ For each item return a JSON object with these keys:
 Choose the MOST SPECIFIC category. Milk, cheese, yogurt, butter, eggs, cream, sour cream, cream cheese = "Dairy". Ketchup, mustard, hot sauce, mayo, mayonnaise, ranch, salad dressing, BBQ sauce, soy sauce, Worcestershire, relish, salsa = "Condiments". Broth, stock, bouillon, bone broth, chicken broth, beef broth, vegetable broth = "Broth/Stock". Bread, bagels, buns, rolls, tortillas, pita, English muffins, hamburger buns, hot dog buns, wraps = "Bread". Juice, soda, water, beer, wine, kombucha, iced tea, lemonade, energy drinks = "Beverages". ALL fruits and vegetables go in "Fresh Produce": lettuce, romaine, spinach, kale, tomatoes, carrots, peppers, celery, broccoli, cucumbers, onions, mushrooms, zucchini, apples, oranges, pears, lemons, limes, grapes, berries, avocado, herbs, garlic, ginger. NEVER put a subcategory on "Other". If you can identify what type of item it is, use the matching category with subcategory null. Only use "Other" if no other category fits.
 Return ONLY a valid JSON array. No markdown, no explanation.`,
 
+  home_goods: `You are analyzing a photo of household supplies. Identify every non-food household item visible. Count the exact number of each item you can see.
+For each item return a JSON object with these keys:
+- "name": generic name, no brand (e.g. "Dish Soap" not "Dawn")
+- "category": MUST be one of: Paper Products, Cleaning, Trash & Storage, Personal Care, Medicine, Laundry, Other
+- "subcategory": null
+- "qty": integer count of how many you see, minimum 1
+- "unit": rolls for paper products, bottles for cleaning, boxes for trash bags and storage, count for everything else
+- "confidence": high/medium/low
+- "needs_verification": boolean
+- "verification_prompt": string if low confidence, null otherwise
+Only use "Other" if no other category fits.
+Return ONLY a valid JSON array. No markdown, no explanation.`,
+
   receipt: `You are reading a grocery receipt. Extract every food/beverage line item. Exclude taxes, fees, non-food items (paper towels, cleaning supplies, etc).
 For each item return a JSON object with these keys: "name" (generic product name), "qty" (integer, number purchased, minimum 1), "unit" (count unless weight is shown).
 Return ONLY a valid JSON array. No markdown, no explanation.`,

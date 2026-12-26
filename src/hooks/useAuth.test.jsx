@@ -132,3 +132,31 @@ describe('AuthProvider signOut', () => {
     expect(api.user).toBeNull()
   })
 })
+
+describe('AuthProvider on a weak signal', () => {
+  const boot = async () => {
+    authState.persistedUser = user
+    authState.persistedProfile = { id: 'u1', household_id: 'hh', name: 'Rob', email: 'r@x' }
+    render(<AuthProvider><Probe /></AuthProvider>)
+    await act(async () => {})
+  }
+
+  it('stays signed in when an expired token could not be refreshed yet', async () => {
+    await boot()
+    await act(async () => { authState.listeners.forEach(cb => cb('INITIAL_SESSION', null)) })
+    expect(screen.getByText('ready:u1:hh')).toBeInTheDocument()
+  })
+
+  it('signs out when the SDK has dropped the stored session', async () => {
+    await boot()
+    authState.persistedUser = null
+    await act(async () => { authState.listeners.forEach(cb => cb('INITIAL_SESSION', null)) })
+    expect(screen.getByText('ready:none:none')).toBeInTheDocument()
+  })
+
+  it('always honors a real sign-out', async () => {
+    await boot()
+    await act(async () => { authState.listeners.forEach(cb => cb('SIGNED_OUT', null)) })
+    expect(screen.getByText('ready:none:none')).toBeInTheDocument()
+  })
+})

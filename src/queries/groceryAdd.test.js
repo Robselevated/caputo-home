@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { QueryClient } from '@tanstack/react-query'
 
-vi.mock('../lib/db', () => ({ queueWrite: vi.fn(async () => true) }))
+vi.mock('../lib/db', () => ({ queueWrite: vi.fn(async () => true), getPendingCount: vi.fn(async () => 0), getPendingWrites: vi.fn(async () => []) }))
 vi.mock('../lib/offlineToasts', () => ({ toastNotQueued: vi.fn() }))
 
 import { queueWrite } from '../lib/db'
@@ -39,6 +39,15 @@ describe('addGroceryRows', () => {
     const res = await addGroceryRows(qc, client({ data: null, error: { message: 'denied' } }), 'hh', [{ name: 'milk' }])
     expect(res.error).toBeTruthy()
     expect(qc.getQueryData(keys.grocery('hh')).map(r => r.name)).toEqual(['eggs'])
+  })
+  it('keeps the rows and queues them when the phone says online but nothing gets through', async () => {
+    const qc = new QueryClient()
+    qc.setQueryData(keys.grocery('hh'), [])
+    const c = client({ data: null, error: { message: 'TypeError: Load failed', code: '' } })
+    const res = await addGroceryRows(qc, c, 'hh', [{ name: 'milk' }, { name: 'bread' }])
+    expect(res).toMatchObject({ error: null, queued: true })
+    expect(queueWrite).toHaveBeenCalledTimes(2)
+    expect(qc.getQueryData(keys.grocery('hh')).map(r => r.name)).toEqual(['milk', 'bread'])
   })
   it('queues each row when offline instead of calling the server', async () => {
     Object.defineProperty(navigator, 'onLine', { value: false, configurable: true })

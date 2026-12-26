@@ -65,6 +65,19 @@ describe('RecipeDetailPage', () => {
     expect(within(steps).getAllByRole('listitem').map(li => li.textContent)).toEqual(['Warm the shells.', 'Brown the beef.'])
   })
 
+  it('asks before a refresh replaces the recipe', async () => {
+    supabase.setResult('recipes', 'select', (record) => (
+      record.chain.some(([m]) => m === 'single') ? { data: { ...detail, source_url: 'https://x/tacos' }, error: null } : { data: [grid], error: null }
+    ))
+    renderAt()
+    await screen.findByText('beef')
+    fireEvent.click(screen.getByRole('button', { name: 'Recipe options' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Refresh from link' }))
+    expect(await screen.findByRole('dialog', { name: 'Replace Tacos?' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Keep mine' }))
+    expect(supabase.callsFor('recipes', 'update')).toHaveLength(0)
+  })
+
   // The Make this sheet is a checklist of every ingredient. What the kitchen
   // check says you need starts checked; what it found starts unchecked. Rob
   // fixes the kitchen's mistakes by toggling rows before adding.

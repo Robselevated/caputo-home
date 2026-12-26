@@ -22,7 +22,9 @@ import { RecentlyBought } from './RecentlyBought'
 import { usePendingCheckOff } from './usePendingCheckOff'
 import { storeTheme, storeLabel } from './storeTheme'
 
-const NOTIF_DISMISSED_KEY = 'notif-dismissed'
+// Renamed when notifications started working, so a phone that said "Not now"
+// to the old ones is asked once more.
+const NOTIF_DISMISSED_KEY = 'notif-dismissed-2'
 
 function sortRows(rows) {
   return [...rows].sort((a, b) => {
@@ -39,7 +41,7 @@ export default function GroceryPage() {
   const { items: recentItems, addBackToList } = useRecentlyBought(householdId)
   const { getSuggestions } = useItemHistory(householdId)
   const { scanning, results, error: scanError, uploadAndScan, confirmItems, cancelScan } = useScanSession(householdId)
-  const { permission, requestPermission, sendPushNotification } = usePushNotifications(userId)
+  const { permission, requestPermission, sendPushNotification } = usePushNotifications(userId, householdId)
 
   const [storeFilter, setStoreFilter] = useState(null)
   const [editing, setEditing] = useState(null)
@@ -47,7 +49,7 @@ export default function GroceryPage() {
 
   const { check } = usePendingCheckOff({
     checkItem, uncheckItem, markChecked, markUnchecked, userId,
-    onCheck: (item) => sendPushNotification(householdId, userId, 'checked_off', item.name).catch(() => {}),
+    onCheck: (item) => sendPushNotification('checked_off', item.name).catch(() => {}),
   })
   const { requestDelete, hiddenIds } = useDeleteWithUndo(deleteItem, { message: (item) => `${item.name} removed` })
 
@@ -89,7 +91,7 @@ export default function GroceryPage() {
 
   const handleAdd = async (name) => {
     const res = await addItem({ name, qty: 1, unit: '', store: getDefaultStore(name), notes: '', userId })
-    if (!res?.error) sendPushNotification(householdId, userId, 'added', name).catch(() => {})
+    if (!res?.error) sendPushNotification('added', name).catch(() => {})
   }
   const handleQty = (item, delta) => updateItem(item.id, { qty: Math.max(1, (item.qty ?? 1) + delta) }, userId)
   const handleSave = (id, changes) => {
@@ -106,7 +108,12 @@ export default function GroceryPage() {
   }
   const handleReorder = (ids) => reorderItems(ids, userId)
 
-  const enableNotifications = async () => { await requestPermission(); setShowNotifBanner(false) }
+  const enableNotifications = async () => {
+    const on = await requestPermission()
+    setShowNotifBanner(false)
+    if (on) toast({ message: 'Notifications are on for this phone' })
+    else toast({ message: "Notifications didn't turn on. Check this phone's notification settings.", tone: 'error' })
+  }
   const dismissNotifications = () => {
     setShowNotifBanner(false)
     try { localStorage.setItem(NOTIF_DISMISSED_KEY, '1') } catch { /* storage unavailable */ }

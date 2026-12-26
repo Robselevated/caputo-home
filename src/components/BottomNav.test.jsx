@@ -44,4 +44,9 @@ describe('BottomNav', () => {
     expect(screen.queryByRole('tablist', { name: 'Location' })).not.toBeInTheDocument()
     expect(document.documentElement.style.getPropertyValue('--nav-extra')).toBe('0px')
   })
+  it('has a Home segment for home goods', () => {
+    renderAt('/kitchen/home_goods')
+    expect(screen.getByRole('tab', { name: 'Home' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('link', { name: 'Kitchen' })).toHaveClass('text-loc-home-ink')
+  })
 })

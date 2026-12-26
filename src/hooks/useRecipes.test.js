@@ -247,7 +247,27 @@ describe('parseRecipeText', () => {
     expect(payload).not.toHaveProperty('notes')
     expect(payload).toMatchObject({ name: 'Chili', servings: 4 })
   })
-})
+
+  it('filling gaps never changes what the recipe already has', async () => {
+    mockParse(importFixture({ name: 'Site name', image_url: 'https://blog.test/new.jpg', tags: ['Soup'] }))
+    supabase.setResult('recipes', 'update', { data: null, error: null })
+    const { result } = await renderLoaded()
+    supabase.setResult('recipes', 'select', { data: { id: 'r1', name: 'Our chili', image_url: null, servings: 8, prep_time: null, cook_time: null, tags: ['Dinner'], instructions: 'Our way.', ingredients: [{ id: 'i1' }] }, error: null })
+    await act(async () => { await result.current.reimportRecipe('r1', 'https://blog.test/chili', { fillOnly: true }) })
+    expect(supabase.callsFor('recipes', 'update')[0].chain[0][1]).toEqual({ image_url: 'https://blog.test/new.jpg', prep_time: 10 })
+    expect(supabase.rpc).not.toHaveBeenCalledWith('replace_recipe_ingredients', expect.anything())
+  })
+
+  it('a full refresh never blanks a photo or time the page stopped listing', async () => {
+    mockParse(importFixture({ image_url: null, cook_time: null }))
+    supabase.setResult('recipes', 'update', { data: null, error: null })
+    const { result } = await renderLoaded()
+    await act(async () => { await result.current.reimportRecipe('r1', 'https://blog.test/chili') })
+    const payload = supabase.callsFor('recipes', 'update')[0].chain[0][1]
+    expect(payload).not.toHaveProperty('image_url')
+    expect(payload).not.toHaveProperty('cook_time')
+    expect(payload).not.toHaveProperty('tags')
+  })})
 
 describe('createRecipe coercion', () => {
   it('turns servings and times into whole numbers or null', async () => {

@@ -32,7 +32,7 @@ function renderPage() {
   return render(<CookbookPage />, { wrapper })
 }
 
-describe('CookbookPage bulk refresh', () => {
+describe('CookbookPage bulk fill', () => {
   beforeEach(() => {
     supabase.reset()
     reimportRecipe.mockReset()
@@ -41,21 +41,31 @@ describe('CookbookPage bulk refresh', () => {
     supabase.setResult('inventory_items', 'select', { data: [], error: null })
   })
 
-  it('counts failures instead of claiming every recipe refreshed', async () => {
+  it('counts failures instead of claiming every recipe was read', async () => {
     reimportRecipe.mockImplementation(async (id) => (id === 'r2' ? { error: 'Could not read that page' } : { data: true }))
     renderPage()
-    fireEvent.click(await screen.findByRole('button', { name: /Refresh 2 linked recipes/ }))
-    await act(async () => { fireEvent.click(await screen.findByRole('button', { name: 'Refresh all' })) })
+    fireEvent.click(await screen.findByRole('button', { name: /Fill in 2 recipes missing details/ }))
+    await act(async () => { fireEvent.click(await screen.findByRole('button', { name: 'Fill them in' })) })
     expect(reimportRecipe).toHaveBeenCalledTimes(2)
-    expect(await screen.findByText(/Refreshed 1 recipe\. 1 recipe could not be refreshed: Soup/)).toBeInTheDocument()
-    expect(screen.queryByText('Refreshed 2 recipes from their links')).not.toBeInTheDocument()
+    expect(await screen.findByText(/Checked 1 recipe\. 1 recipe could not be read: Soup/)).toBeInTheDocument()
+    expect(screen.queryByText('Checked 2 recipes for missing details')).not.toBeInTheDocument()
   })
 
-  it('says all refreshed when none failed', async () => {
+  it('says so when none failed, and never asks for a full replace', async () => {
     reimportRecipe.mockResolvedValue({ data: true })
     renderPage()
-    fireEvent.click(await screen.findByRole('button', { name: /Refresh 2 linked recipes/ }))
-    await act(async () => { fireEvent.click(await screen.findByRole('button', { name: 'Refresh all' })) })
-    expect(await screen.findByText('Refreshed 2 recipes from their links')).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: /Fill in 2 recipes missing details/ }))
+    await act(async () => { fireEvent.click(await screen.findByRole('button', { name: 'Fill them in' })) })
+    expect(await screen.findByText('Checked 2 recipes for missing details')).toBeInTheDocument()
+    for (const call of reimportRecipe.mock.calls) expect(call[2]).toEqual({ fillOnly: true })
+  })
+
+  it('stops at the hourly limit instead of failing the rest', async () => {
+    reimportRecipe.mockResolvedValue({ error: 'limit', rateLimited: true })
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: /Fill in 2 recipes/ }))
+    await act(async () => { fireEvent.click(await screen.findByRole('button', { name: 'Fill them in' })) })
+    expect(reimportRecipe).toHaveBeenCalledTimes(1)
+    expect(await screen.findByText(/Checked 0 of 2 recipes/)).toBeInTheDocument()
   })
 })

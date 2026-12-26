@@ -68,6 +68,10 @@ export async function resolveInitialSession({ timeoutMs = 3000 } = {}) {
 
   const session = res?.data?.session ?? null
   if (session?.user) return { status: 'authenticated', user: session.user }
+  // No session, but the SDK kept the stored one: the refresh never got through
+  // (it deletes the stored session when the server really turns it down).
+  const kept = readPersistedUser()
+  if (kept) return { status: 'unverified', user: kept }
   return { status: 'unauthenticated', user: null }
 }
 

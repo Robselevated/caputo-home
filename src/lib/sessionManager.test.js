@@ -104,10 +104,16 @@ describe('resolveInitialSession', () => {
     expect(r.user).toEqual({ id: 'u1' })
   })
 
-  it('returns unauthenticated when getSession yields no session', async () => {
-    readPersistedUser.mockReturnValue({ id: 'u1' })
+  it('returns unauthenticated when the server refused the session (the SDK dropped it)', async () => {
+    readPersistedUser.mockReturnValueOnce({ id: 'u1' }).mockReturnValue(null)
     supabase.auth.getSession.mockResolvedValue({ data: { session: null } })
     expect((await resolveInitialSession()).status).toBe('unauthenticated')
+  })
+
+  it('stays unverified, not signed out, when the refresh never got through', async () => {
+    readPersistedUser.mockReturnValue({ id: 'u1' })
+    supabase.auth.getSession.mockResolvedValue({ data: { session: null }, error: { name: 'AuthRetryableFetchError' } })
+    expect(await resolveInitialSession()).toEqual({ status: 'unverified', user: { id: 'u1' } })
   })
 
   it('returns unverified when getSession hangs past the timeout', async () => {

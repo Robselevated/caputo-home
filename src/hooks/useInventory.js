@@ -1,19 +1,17 @@
 import { useMemo } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
-import { queueWrite } from '../lib/db'
-import { toastNotQueued } from '../lib/offlineToasts'
+import { shouldQueue, queueNow, queueAfterFailure } from '../lib/writeQueue'
 import { toast } from '../components/ui/Toast'
 import { DEFAULT_UNITS } from '../lib/constants'
 import { normalizeName } from '../lib/normalizeName'
 import { sortInventory } from '../lib/inventoryRealtime'
 import { upsertById, removeById } from '../lib/realtimeCache'
 import { keys, STALE } from '../queries/keys'
-import { fetchInventory } from '../queries/fetchers'
+import { fetchInventoryWithPending } from '../queries/pending'
 import { mergeInventoryItem, updateInventoryItem, deleteInventoryItem } from '../queries/writes'
 import { addGroceryRows } from '../queries/groceryAdd'
 
-const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false
 const EMPTY = []
 
 // Kitchen inventory for one location, served from the ONE all-locations
@@ -25,7 +23,7 @@ export function useInventory(householdId, location) {
 
   const { data: allItems = EMPTY, isPending } = useQuery({
     queryKey: key,
-    queryFn: () => fetchInventory(supabase, householdId),
+    queryFn: () => fetchInventoryWithPending(supabase, householdId),
     enabled: !!householdId,
     staleTime: STALE.inventory,
   })
@@ -62,11 +60,10 @@ export function useInventory(householdId, location) {
       ? prev.map(i => (i.id === existing.id ? { ...i, qty: (i.qty || 0) + (row.qty || 1) } : i))
       : sortInventory([...prev, { ...row, id: tempId, created_at: new Date().toISOString() }]))
 
-    if (isOffline()) {
-      const queued = await queueWrite({ type: 'inventory_merge', data: row })
-      if (!queued) toastNotQueued()
-      return { error: null, queued, merged: !!existing }
-    }
+    // `before` lets a replay tell whether a lost response had already landed;
+    // `tempId` lets later queued edits follow the row to its real id.
+    const op = { type: 'inventory_merge', data: row, before: existing ? (existing.qty || 0) : null, tempId }
+    if (await shouldQueue()) return { ...(await queueNow(op)), merged: !!existing }
 
     try {
       const { merged, item } = await mergeInventoryItem(supabase, { ...row, id: existing ? undefined : tempId })
@@ -75,6 +72,7 @@ export function useInventory(householdId, location) {
       }
       return { error: null, merged, item }
     } catch (error) {
+      if (await queueAfterFailure(error, op)) return { error: null, queued: true, merged: !!existing }
       // roll back only what this add changed
       if (existing) setAll(prev => prev.map(i => (i.id === existing.id ? { ...i, qty: existing.qty } : i)))
       else setAll(prev => removeById(prev, tempId))
@@ -90,16 +88,14 @@ export function useInventory(householdId, location) {
     const prevRow = findRow(id)
     setAll(prev => prev.map(i => (i.id === id ? { ...i, ...fullChanges } : i)))
 
-    if (isOffline()) {
-      const queued = await queueWrite({ type: 'inventory_update', itemId: id, changes: fullChanges })
-      if (!queued) toastNotQueued()
-      return { error: null, queued }
-    }
+    const op = { type: 'inventory_update', itemId: id, changes: fullChanges }
+    if (await shouldQueue()) return queueNow(op)
 
     try {
       await updateInventoryItem(supabase, id, fullChanges)
       return { error: null }
     } catch (error) {
+      if (await queueAfterFailure(error, op)) return { error: null, queued: true }
       // Revert only the fields we changed so a concurrent realtime update survives.
       if (prevRow) {
         setAll(prev => prev.map(i => {
@@ -122,11 +118,8 @@ export function useInventory(householdId, location) {
     const prevRow = findRow(id)
     setAll(prev => removeById(prev, id))
 
-    if (isOffline()) {
-      const queued = await queueWrite({ type: 'inventory_delete', itemId: id })
-      if (!queued) toastNotQueued()
-      return { error: null, queued }
-    }
+    const op = { type: 'inventory_delete', itemId: id }
+    if (await shouldQueue()) return queueNow(op)
 
     try {
       const { alreadyGone } = await deleteInventoryItem(supabase, id)
@@ -136,6 +129,7 @@ export function useInventory(householdId, location) {
       }
       return { error: null }
     } catch (error) {
+      if (await queueAfterFailure(error, op)) return { error: null, queued: true }
       if (prevRow) setAll(prev => sortInventory(upsertById(prev, prevRow)))
       toast({
         message: `Couldn't remove ${prevRow?.name ?? 'item'}`,

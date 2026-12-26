@@ -1,10 +1,8 @@
-import { queueWrite } from '../lib/db'
-import { toastNotQueued } from '../lib/offlineToasts'
+import { shouldQueue, queueNow, queueAfterFailure } from '../lib/writeQueue'
 import { upsertById } from '../lib/realtimeCache'
 import { keys } from './keys'
 import { toError } from './fetchers'
 
-const isOffline = () => typeof navigator !== 'undefined' && navigator.onLine === false
 const storeOf = (row) => row.store || 'Grocery Store'
 
 // Give new rows the next sort_order in their store, after everything already
@@ -22,7 +20,7 @@ export function placeAtEnd(rows, current = []) {
 
 // Add rows to the grocery list from anywhere outside the Grocery page (kitchen,
 // recently bought, recipes): optimistic on the shared cache, queued when
-// offline, rolled back on failure. Resolves { error, queued, rows }.
+// offline or on a dead connection, rolled back when the server says no. Resolves { error, queued, rows }.
 export async function addGroceryRows(qc, client, householdId, rows) {
   if (!householdId) return { error: 'No household' }
   if (!rows.length) return { error: null, rows: [] }
@@ -32,12 +30,8 @@ export async function addGroceryRows(qc, client, householdId, rows) {
   const now = new Date().toISOString()
   qc.setQueryData(key, prev => (prev ? [...prev, ...placed.map(r => ({ ...r, created_at: now }))] : prev))
 
-  if (isOffline()) {
-    const results = await Promise.all(placed.map(data => queueWrite({ type: 'insert', data })))
-    const queued = results.every(Boolean)
-    if (!queued) toastNotQueued()
-    return { error: null, queued, rows: placed }
-  }
+  const ops = placed.map(data => ({ type: 'insert', data }))
+  if (await shouldQueue()) return { ...(await queueNow(...ops)), rows: placed }
 
   const ids = new Set(placed.map(r => r.id))
   try {
@@ -46,6 +40,7 @@ export async function addGroceryRows(qc, client, householdId, rows) {
     if (data?.length) qc.setQueryData(key, prev => (prev ? data.reduce((acc, row) => upsertById(acc, row), prev) : prev))
     return { error: null, rows: placed }
   } catch (error) {
+    if (await queueAfterFailure(error, ...ops)) return { error: null, queued: true, rows: placed }
     qc.setQueryData(key, prev => (prev ? prev.filter(r => !ids.has(r.id)) : prev))
     return { error }
   }
