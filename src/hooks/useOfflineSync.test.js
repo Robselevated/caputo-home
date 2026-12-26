@@ -12,6 +12,8 @@ vi.mock('../lib/db', () => ({
   getPendingWrites: vi.fn(async () => dbState.writes),
   clearWrite: vi.fn(async (id) => { dbState.writes = dbState.writes.filter(w => w.id !== id) }),
   getPendingCount: vi.fn(async () => dbState.writes.length),
+  markWriteSent: vi.fn(async (id) => { const w = dbState.writes.find(x => x.id === id); if (w) w.maybeSent = true }),
+  remapQueuedItem: vi.fn(async (from, to) => { dbState.writes = dbState.writes.map(w => (w.itemId === from ? { ...w, itemId: to } : w)) }),
   incrementWriteAttempts: vi.fn(async (id) => {
     const w = dbState.writes.find(x => x.id === id)
     if (!w) return 0
@@ -164,6 +166,73 @@ describe('useOfflineSync retry and drop', () => {
     const hook = await sync()
     expect(clearWrite).toHaveBeenCalledWith(1)
     expect(toastWriteDropped).toHaveBeenCalledWith(expect.objectContaining({ id: 1 }))
+    hook.unmount()
+  })
+})
+
+describe('useOfflineSync on a weak signal', () => {
+  const dead = { data: null, error: { message: 'TypeError: Load failed', code: '' } }
+  const riceData = { household_id: 'hh', name: 'Rice', qty: 2, unit: 'bags', location: 'pantry', category: 'Dry Goods' }
+
+  it('stops at the first write that cannot get through, keeps them all, and never counts it as a failed attempt', async () => {
+    dbState.writes = [
+      { id: 1, type: 'insert', data: { id: 'g1', name: 'Milk' }, attempts: 4 },
+      { id: 2, type: 'delete', itemId: 'g2' },
+    ]
+    supabase.setResult('grocery_items', 'insert', dead)
+    const hook = await sync()
+    expect(dbState.writes.map(w => w.id)).toEqual([1, 2])
+    expect(incrementWriteAttempts).not.toHaveBeenCalled()
+    expect(toastWriteDropped).not.toHaveBeenCalled()
+    expect(supabase.callsFor('grocery_items', 'delete')).toHaveLength(0)
+    hook.unmount()
+  })
+
+  it('treats an insert that is already saved as done', async () => {
+    dbState.writes = [{ id: 1, type: 'insert', data: { id: 'g1', name: 'Milk' } }]
+    supabase.setResult('grocery_items', 'insert', { data: null, error: { code: '23505', message: 'duplicate key' } })
+    await sync()
+    expect(dbState.writes).toHaveLength(0)
+  })
+
+  it('does not add a kitchen item twice when only the answer was lost', async () => {
+    dbState.writes = [{ id: 1, type: 'inventory_merge', data: riceData, before: 1, tempId: 'a', maybeSent: true }]
+    supabase.setResult('inventory_items', 'select', { data: [{ id: 'a', qty: 3 }], error: null })
+    await sync()
+    expect(supabase.rpc).not.toHaveBeenCalled()
+    expect(dbState.writes).toHaveLength(0)
+  })
+
+  it('does add it when the first try never landed', async () => {
+    dbState.writes = [{ id: 1, type: 'inventory_merge', data: riceData, before: 1, tempId: 'a', maybeSent: true }]
+    supabase.setResult('inventory_items', 'select', { data: [{ id: 'a', qty: 1 }], error: null })
+    supabase.setResult('rpc', 'merge_inventory_item', { data: { merged: true, item: { id: 'a', qty: 3 } }, error: null })
+    await sync()
+    expect(supabase.rpc).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends an edit made to a just-added kitchen item to its real row', async () => {
+    dbState.writes = [
+      { id: 1, type: 'inventory_merge', data: riceData, before: null, tempId: 'temp' },
+      { id: 2, type: 'inventory_update', itemId: 'temp', changes: { qty: 5 } },
+    ]
+    supabase.setResult('rpc', 'merge_inventory_item', { data: { merged: false, item: { id: 'real' } }, error: null })
+    supabase.setResult('inventory_items', 'update', { data: [{ id: 'real' }], error: null })
+    await sync()
+    expect(chainHas(supabase.callsFor('inventory_items', 'update')[0], 'eq', 'id', 'real')).toBe(true)
+  })
+
+  it('holds later writes to an item whose earlier write the server refused', async () => {
+    dbState.writes = [
+      { id: 1, type: 'insert', data: { id: 'g1', name: 'Milk' } },
+      { id: 2, type: 'delete', itemId: 'g1' },
+      { id: 3, type: 'delete', itemId: 'other' },
+    ]
+    supabase.setResult('grocery_items', 'insert', { data: null, error: { code: '57014', message: 'timeout' } })
+    supabase.setResult('grocery_items', 'delete', { data: [], error: null })
+    const hook = renderHook(() => useOfflineSync('hh'))
+    await act(async () => {})
+    expect(dbState.writes.map(w => w.id)).toEqual([1, 2])
     hook.unmount()
   })
 })

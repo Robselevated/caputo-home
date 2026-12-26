@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { checkOffGroceryItem } from './checkOff'
+import { checkOffGroceryItem, checkOffParams } from './checkOff'
 
 // Minimal fake of the supabase client: `from(table)` returns a chainable
 // builder that resolves to the configured result for that table.
@@ -54,5 +54,19 @@ describe('checkOffGroceryItem', () => {
     const res = await checkOffGroceryItem(client, args)
     expect(res.error).toMatchObject({ code: '42501' })
     expect(client.from).not.toHaveBeenCalled()
+  })
+})
+
+describe('checkOffParams', () => {
+  it('files a new item by its name', () => {
+    expect(checkOffParams({ name: 'Shampoo' })).toEqual({ location: 'home_goods', category: 'Personal Care', unit: 'count' })
+  })
+  it('puts an item the kitchen already has where it is kept', () => {
+    const kept = [{ name: 'tortillas ', location: 'pantry', category: 'Bread' }]
+    expect(checkOffParams({ name: 'Tortillas' }, kept)).toMatchObject({ location: 'pantry', category: 'Bread' })
+  })
+  it('prefers the usual place when it is kept in two', () => {
+    const kept = [{ name: 'Garlic powder', location: 'fridge', category: 'Fresh Produce' }, { name: 'Garlic powder', location: 'pantry', category: 'Spices' }]
+    expect(checkOffParams({ name: 'garlic powder' }, kept)).toMatchObject({ location: 'pantry', category: 'Spices' })
   })
 })

@@ -1,6 +1,6 @@
 // Location → color role classes. The Kitchen page tints every tile by the
 // location that is showing (docs/DESIGN_DIRECTION.md).
-export const LOCATIONS = ['fridge', 'freezer', 'pantry']
+export const LOCATIONS = ['fridge', 'freezer', 'pantry', 'home_goods']
 export const LOCATION_LABELS = { fridge: 'Fridge', freezer: 'Freezer', pantry: 'Pantry', home_goods: 'Home goods' }
 export const KITCHEN_LAST_KEY = 'kitchen:last'
 
@@ -34,7 +34,7 @@ export function writeLastLocation(location) {
 // Which location a path is showing: /kitchen/pantry, the legacy /pantry, or
 // the last-used one for a bare /kitchen.
 export function locationFromPath(pathname) {
-  const m = pathname.match(/^\/(?:kitchen\/)?(fridge|freezer|pantry)(?:\/|$)/)
+  const m = pathname.match(/^\/(?:kitchen\/)?(fridge|freezer|pantry|home_goods)(?:\/|$)/)
   if (m) return m[1]
   return readLastLocation()
 }

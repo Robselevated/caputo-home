@@ -12,7 +12,9 @@ const PRODUCE_KEYWORDS = [
   'pear', 'pepper', 'pineapple', 'plum', 'pomegranate', 'potato', 'radish',
   'raspberry', 'romaine', 'scallion', 'shallot', 'spinach', 'sprout', 'squash',
   'strawberry', 'sweet potato', 'tangerine', 'tomato', 'turnip', 'watermelon',
-  'yam', 'zucchini',
+  'yam', 'zucchini', 'arugula', 'asparagus', 'beet', 'bell pepper', 'brussels sprout',
+  'butter lettuce', 'butternut squash', 'chive', 'cranberry', 'green bean', 'green onion',
+  'snap pea', 'corn on the cob',
   // herbs
   'basil', 'cilantro', 'dill', 'herb', 'mint', 'oregano', 'parsley',
   'rosemary', 'sage', 'thyme',
@@ -20,74 +22,123 @@ const PRODUCE_KEYWORDS = [
   'produce', 'fruit', 'vegetable', 'veggie', 'salad',
 ]
 
-// Normalize for keyword matching: lowercase + collapse hyphens/underscores/
-// slashes/dots to spaces so "Half-and-Half" matches "half and half" etc.
-function normalizeForMatch(s) {
-  return s.toLowerCase().replace(/[-_/.]+/g, ' ').replace(/\s+/g, ' ').trim()
-}
-
-export function getDefaultStore(itemName) {
-  if (!itemName) return 'Grocery Store'
-  const lower = normalizeForMatch(itemName)
-  const isMatch = PRODUCE_KEYWORDS.some(kw => lower.includes(kw))
-  return isMatch ? "Pilgrim's" : 'Grocery Store'
-}
-
-// Item-to-location mapping for auto-adding checked grocery items to inventory
+// Item-to-location mapping for auto-adding checked grocery items to inventory.
+// Keywords match whole words, never pieces of them ("ham" is not in "shampoo").
+// The longest phrase wins, then the one nearest the end of the name, because
+// that is the thing itself: "garlic powder", "orange juice", "potato chips".
 const LOCATION_RULES = [
   // Fridge: produce (reuse existing PRODUCE_KEYWORDS)
   { keywords: PRODUCE_KEYWORDS, location: 'fridge', category: 'Fresh Produce' },
   // Fridge: dairy
-  { keywords: ['milk', 'cream cheese', 'sour cream', 'half and half', 'half & half', 'half&half', 'h&h', 'heavy cream', 'whipping cream', 'cream', 'cheese', 'yogurt', 'butter', 'egg', 'eggs', 'cottage', 'mozzarella', 'parmesan', 'cheddar', 'provolone', 'swiss', 'gouda', 'brie', 'ricotta'], location: 'fridge', category: 'Dairy' },
+  { keywords: ['milk', 'cream cheese', 'sour cream', 'half and half', 'half & half', 'half&half', 'h&h', 'heavy cream', 'whipping cream', 'cream', 'cheese', 'yogurt', 'butter', 'egg', 'eggs', 'cottage', 'mozzarella', 'parmesan', 'cheddar', 'provolone', 'swiss', 'gouda', 'brie', 'ricotta', 'feta', 'buttermilk', 'string cheese'], location: 'fridge', category: 'Dairy' },
   // Fridge: deli
-  { keywords: ['deli', 'ham', 'turkey breast', 'salami', 'pepperoni', 'prosciutto', 'lunch meat', 'roast beef'], location: 'fridge', category: 'Deli Meat' },
+  { keywords: ['deli', 'ham', 'turkey breast', 'deli turkey', 'deli chicken', 'sliced turkey', 'salami', 'pepperoni', 'prosciutto', 'lunch meat', 'roast beef'], location: 'fridge', category: 'Deli Meat' },
   // Fridge: bacon
-  { keywords: ['bacon'], location: 'fridge', category: 'Bacon' },
+  { keywords: ['bacon', 'bacon bits'], location: 'fridge', category: 'Bacon' },
   // Fridge: beverages
   { keywords: ['juice', 'kombucha', 'creamer', 'almond milk', 'oat milk'], location: 'fridge', category: 'Beverages' },
   // Fridge: condiments
-  { keywords: ['ranch', 'ketchup', 'mustard', 'mayo', 'mayonnaise', 'hot sauce', 'soy sauce', 'sriracha', 'salsa', 'hummus', 'guacamole', 'pesto', 'relish', 'horseradish', 'tartar sauce'], location: 'fridge', category: 'Condiments' },
+  { keywords: ['ranch', 'ketchup', 'mustard', 'mayo', 'mayonnaise', 'hot sauce', 'soy sauce', 'sriracha', 'salsa', 'hummus', 'guacamole', 'pesto', 'relish', 'horseradish', 'tartar sauce', 'salad dressing', 'dressing', 'pickle', 'dijon mustard', 'jam', 'jelly'], location: 'fridge', category: 'Condiments' },
   // Fridge: broth
-  { keywords: ['broth', 'stock'], location: 'fridge', category: 'Broth/Stock' },
+  { keywords: ['broth', 'stock', 'chicken broth', 'chicken stock', 'beef broth', 'beef stock', 'vegetable broth', 'vegetable stock', 'bone broth', 'bouillon'], location: 'fridge', category: 'Broth/Stock' },
   // Fridge: bread (fresh)
-  { keywords: ['bread', 'tortilla', 'pita', 'naan', 'bagel', 'english muffin', 'bun', 'roll', 'croissant'], location: 'fridge', category: 'Bread' },
+  { keywords: ['bread', 'tortilla', 'pita', 'naan', 'bagel', 'english muffin', 'bun', 'hot dog bun', 'roll', 'croissant'], location: 'fridge', category: 'Bread' },
   // Freezer: meats (check before generic frozen)
-  { keywords: ['chicken breast', 'chicken thigh', 'chicken wing', 'chicken tender', 'chicken drum', 'whole chicken'], location: 'freezer', category: 'Chicken' },
-  { keywords: ['ground beef', 'ground turkey', 'ground chicken', 'ground pork', 'italian sausage', 'breakfast sausage', 'kielbasa', 'bratwurst', 'chorizo', 'sausage'], location: 'freezer', category: 'Ground Meat' },
-  { keywords: ['steak', 'ribeye', 'ny strip', 'sirloin', 'flank', 'brisket', 'chuck roast', 'short rib', 't-bone'], location: 'freezer', category: 'Beef' },
-  { keywords: ['pork chop', 'pork tenderloin', 'pork shoulder', 'pork rib', 'pork loin', 'pork butt'], location: 'freezer', category: 'Pork' },
-  { keywords: ['turkey breast', 'whole turkey', 'turkey cutlet'], location: 'freezer', category: 'Turkey' },
-  { keywords: ['salmon', 'tilapia', 'cod', 'halibut', 'mahi', 'tuna steak', 'swordfish', 'trout'], location: 'freezer', category: 'Fish' },
+  { keywords: ['chicken breast', 'chicken thigh', 'chicken wing', 'chicken tender', 'chicken drum', 'whole chicken', 'chicken'], location: 'freezer', category: 'Chicken' },
+  { keywords: ['ground beef', 'ground turkey', 'ground chicken', 'ground pork', 'italian sausage', 'breakfast sausage', 'kielbasa', 'bratwurst', 'chorizo', 'sausage', 'hot dog', 'corn dog'], location: 'freezer', category: 'Ground Meat' },
+  { keywords: ['steak', 'ribeye', 'ny strip', 'sirloin', 'flank', 'brisket', 'chuck roast', 'short rib', 't-bone', 'beef', 'stew meat'], location: 'freezer', category: 'Beef' },
+  { keywords: ['pork chop', 'pork tenderloin', 'pork shoulder', 'pork rib', 'pork loin', 'pork butt', 'pork'], location: 'freezer', category: 'Pork' },
+  { keywords: ['turkey breast', 'whole turkey', 'turkey cutlet', 'turkey'], location: 'freezer', category: 'Turkey' },
+  { keywords: ['salmon', 'tilapia', 'cod', 'halibut', 'mahi', 'tuna steak', 'swordfish', 'trout', 'fish'], location: 'freezer', category: 'Fish' },
   { keywords: ['shrimp', 'scallop', 'crab', 'lobster', 'clam', 'mussel', 'calamari'], location: 'freezer', category: 'Seafood' },
-  { keywords: ['frozen', 'ice cream', 'popsicle', 'frozen pizza', 'frozen waffle', 'frozen fries', 'tater tot', 'hot pocket', 'tv dinner'], location: 'freezer', category: 'Frozen Meals' },
+  { keywords: ['frozen', 'ice cream', 'popsicle', 'frozen pizza', 'frozen waffle', 'frozen fries', 'tater tot', 'hot pocket', 'tv dinner', 'pizza', 'waffle', 'fries', 'french fries', 'sweet potato fries', 'nugget', 'chicken nugget', 'cool whip'], location: 'freezer', category: 'Frozen Meals' },
   // Pantry
-  { keywords: ['pasta', 'spaghetti', 'penne', 'fettuccine', 'linguine', 'rigatoni', 'macaroni', 'rotini', 'farfalle', 'orzo', 'lasagna', 'angel hair', 'elbow'], location: 'pantry', category: 'Pasta' },
-  { keywords: ['canned', 'can of', 'cans of', 'beans', 'chickpea', 'lentil', 'diced tomato', 'crushed tomato', 'tomato paste', 'tomato sauce', 'coconut milk'], location: 'pantry', category: 'Canned Goods' },
-  { keywords: ['rice', 'flour', 'sugar', 'oats', 'oatmeal', 'quinoa', 'cereal', 'granola', 'cornmeal', 'panko', 'breadcrumb'], location: 'pantry', category: 'Dry Goods' },
-  { keywords: ['chips', 'crackers', 'pretzels', 'popcorn', 'granola bar', 'snack', 'trail mix', 'nuts', 'almonds', 'cashews', 'peanuts', 'pistachios'], location: 'pantry', category: 'Snacks' },
-  { keywords: ['olive oil', 'vegetable oil', 'canola oil', 'coconut oil', 'avocado oil', 'sesame oil', 'cooking spray', 'vinegar'], location: 'pantry', category: 'Oils' },
-  { keywords: ['cumin', 'paprika', 'garlic powder', 'onion powder', 'cinnamon', 'pepper flake', 'chili powder', 'cayenne', 'turmeric', 'nutmeg', 'italian seasoning', 'taco seasoning', 'everything bagel', 'seasoning', 'spice'], location: 'pantry', category: 'Spices' },
-  { keywords: ['baking soda', 'baking powder', 'vanilla extract', 'cocoa', 'chocolate chip', 'yeast', 'cornstarch', 'powdered sugar', 'brown sugar', 'confectioner'], location: 'pantry', category: 'Baking' },
-  { keywords: ['marinara', 'pasta sauce', 'bbq sauce', 'teriyaki', 'worcestershire', 'enchilada sauce', 'alfredo', 'hoisin', 'fish sauce', 'oyster sauce'], location: 'pantry', category: 'Sauces & Condiments' },
-  { keywords: ['coffee', 'tea bag', 'hot chocolate', 'water bottle', 'soda', 'sparkling water', 'gatorade', 'energy drink'], location: 'pantry', category: 'Beverages' },
+  { keywords: ['pasta', 'spaghetti', 'penne', 'fettuccine', 'linguine', 'rigatoni', 'macaroni', 'rotini', 'farfalle', 'orzo', 'lasagna', 'angel hair', 'elbow', 'noodle', 'ramen', 'mac and cheese', 'macaroni and cheese'], location: 'pantry', category: 'Pasta' },
+  { keywords: ['canned', 'can of', 'cans of', 'beans', 'chickpea', 'lentil', 'diced tomato', 'crushed tomato', 'tomato paste', 'tomato sauce', 'coconut milk', 'tuna', 'soup', 'black bean', 'kidney bean', 'pinto bean', 'refried bean', 'enchilada', 'rotel', 'chicken soup', 'tomato soup', 'beef stew', 'san marzano tomato', 'peeled tomato'], location: 'pantry', category: 'Canned Goods' },
+  { keywords: ['rice', 'flour', 'sugar', 'oats', 'oatmeal', 'quinoa', 'cereal', 'granola', 'cornmeal', 'panko', 'breadcrumb', 'bread crumb', 'corn flakes', 'couscous', 'pancake mix', 'protein powder'], location: 'pantry', category: 'Dry Goods' },
+  { keywords: ['chips', 'crackers', 'pretzels', 'popcorn', 'granola bar', 'snack', 'trail mix', 'nuts', 'almonds', 'cashews', 'peanuts', 'pistachios', 'cookie', 'candy', 'chocolate', 'jerky', 'beef jerky', 'raisin', 'potato chips', 'tortilla chips', 'corn chips', 'rice cake', 'fruit snack', 'protein bar', 'graham cracker', 'peanut butter', 'almond butter', 'nutella'], location: 'pantry', category: 'Snacks' },
+  { keywords: ['olive oil', 'vegetable oil', 'canola oil', 'coconut oil', 'avocado oil', 'sesame oil', 'cooking spray', 'vinegar', 'oil', 'apple cider vinegar'], location: 'pantry', category: 'Oils' },
+  { keywords: ['cumin', 'paprika', 'garlic powder', 'onion powder', 'cinnamon', 'pepper flake', 'chili powder', 'cayenne', 'turmeric', 'nutmeg', 'italian seasoning', 'taco seasoning', 'everything bagel', 'seasoning', 'spice', 'powder', 'black pepper', 'white pepper', 'ground pepper', 'cayenne pepper', 'peppercorn', 'pepper corn', 'pepper flakes', 'ground ginger', 'salt', 'garlic salt', 'celery salt', 'bay leaf', 'bay leaves'], location: 'pantry', category: 'Spices' },
+  { keywords: ['baking soda', 'baking powder', 'vanilla extract', 'cocoa', 'chocolate chip', 'yeast', 'cornstarch', 'powdered sugar', 'brown sugar', 'confectioner', 'corn starch', 'corn syrup', 'cocoa powder', 'cream of tartar', 'cake mix', 'pie crust', 'evaporated milk', 'condensed milk', 'vanilla'], location: 'pantry', category: 'Baking' },
+  { keywords: ['marinara', 'pasta sauce', 'bbq sauce', 'teriyaki', 'worcestershire', 'enchilada sauce', 'alfredo', 'hoisin', 'fish sauce', 'oyster sauce', 'barbecue sauce', 'honey', 'maple syrup', 'syrup', 'gravy'], location: 'pantry', category: 'Sauces & Condiments' },
+  { keywords: ['coffee', 'coffee bean', 'tea bag', 'hot chocolate', 'water bottle', 'soda', 'sparkling water', 'gatorade', 'energy drink', 'tea', 'green tea', 'iced tea', 'beer', 'wine', 'water'], location: 'pantry', category: 'Beverages' },
   // Home goods
-  { keywords: ['paper towel', 'toilet paper', 'napkin', 'tissue', 'paper plate', 'paper cup'], location: 'home_goods', category: 'Paper Products' },
-  { keywords: ['dish soap', 'hand soap', 'cleaner', 'sponge', 'bleach', 'wipe', 'disinfectant', 'lysol', 'clorox'], location: 'home_goods', category: 'Cleaning' },
-  { keywords: ['trash bag', 'garbage bag', 'ziploc', 'zip lock', 'aluminum foil', 'plastic wrap', 'parchment', 'sandwich bag', 'freezer bag'], location: 'home_goods', category: 'Trash & Storage' },
-  { keywords: ['shampoo', 'conditioner', 'toothpaste', 'toothbrush', 'deodorant', 'lotion', 'razor', 'body wash', 'sunscreen', 'floss'], location: 'home_goods', category: 'Personal Care' },
+  { keywords: ['paper towel', 'toilet paper', 'napkin', 'tissue', 'paper plate', 'paper cup', 'paper product', 'kleenex'], location: 'home_goods', category: 'Paper Products' },
+  { keywords: ['dish soap', 'hand soap', 'cleaner', 'sponge', 'bleach', 'wipe', 'disinfectant', 'lysol', 'clorox', 'soap', 'dishwasher pod', 'dishwasher detergent'], location: 'home_goods', category: 'Cleaning' },
+  { keywords: ['trash bag', 'garbage bag', 'ziploc', 'zip lock', 'aluminum foil', 'plastic wrap', 'parchment', 'sandwich bag', 'freezer bag', 'foil', 'wax paper', 'storage bag'], location: 'home_goods', category: 'Trash & Storage' },
+  { keywords: ['shampoo', 'conditioner', 'toothpaste', 'toothbrush', 'deodorant', 'lotion', 'razor', 'body wash', 'sunscreen', 'floss', 'mouthwash', 'cotton ball', 'q tip', 'tampon', 'lip balm'], location: 'home_goods', category: 'Personal Care' },
   { keywords: ['advil', 'tylenol', 'ibuprofen', 'vitamin', 'medicine', 'bandaid', 'band-aid', 'pepto', 'tums', 'allergy'], location: 'home_goods', category: 'Medicine' },
   { keywords: ['detergent', 'laundry', 'dryer sheet', 'fabric softener', 'stain remover', 'tide', 'downy'], location: 'home_goods', category: 'Laundry' },
 ]
 
-export function getDefaultLocation(itemName) {
-  if (!itemName) return { location: 'pantry', category: 'Other' }
-  const lower = normalizeForMatch(itemName)
-  for (const rule of LOCATION_RULES) {
-    if (rule.keywords.some(kw => lower.includes(kw))) {
-      return { location: rule.location, category: rule.category }
+// Words that would turn into a different word without their s.
+const KEEP_S = new Set(['greens', 'swiss', 'molasses'])
+
+function singular(word) {
+  if (word.length <= 3 || KEEP_S.has(word)) return word
+  if (/ies$/.test(word) && word.length > 4) return `${word.slice(0, -3)}y`
+  if (/(?:oes|ches|shes|xes|sses)$/.test(word)) return word.slice(0, -2)
+  if (/(?:ss|us)$/.test(word)) return word
+  return word.endsWith('s') ? word.slice(0, -1) : word
+}
+
+// "Half & Half" and "half-and-half" are the same words; plurals fold together.
+function words(s) {
+  return String(s ?? '').toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/&/g, ' and ').replace(/['\u2019]/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(' ').filter(Boolean).map(singular)
+}
+
+// Index just past the last place `phrase` appears in `name` as whole words, or 0.
+function phraseEnd(name, phrase) {
+  for (let end = name.length; end >= phrase.length; end--) {
+    if (phrase.every((w, i) => name[end - phrase.length + i] === w)) return end
+  }
+  return 0
+}
+
+export function hasKeyword(itemName, keyword) {
+  return phraseEnd(words(itemName), words(keyword)) > 0
+}
+
+const PHRASES = LOCATION_RULES.flatMap(({ keywords, location, category }) =>
+  keywords.map(kw => ({ phrase: words(kw), location, category })))
+
+function bestRule(name, rules) {
+  let best = null
+  for (const rule of rules) {
+    const end = phraseEnd(name, rule.phrase)
+    if (!end) continue
+    if (!best || rule.phrase.length > best.size || (rule.phrase.length === best.size && end > best.end)) {
+      best = { rule, end, size: rule.phrase.length }
     }
   }
-  return { location: 'pantry', category: 'Other' }
+  return best?.rule ?? null
+}
+
+const HERBS = new Set(['basil', 'cilantro', 'dill', 'herb', 'mint', 'oregano', 'parsley', 'rosemary', 'sage', 'thyme'])
+const MEAT = new Set(['Chicken', 'Ground Meat', 'Beef', 'Pork', 'Turkey', 'Fish', 'Seafood'])
+const place = (location, category) => ({ location, category })
+
+export function getDefaultLocation(itemName) {
+  const name = words(itemName)
+  const has = (w) => name.includes(w)
+  const rule = bestRule(name, PHRASES)
+
+  // How it is sold decides before what it is.
+  if (has('canned') || (has('can') && has('of'))) return place('pantry', 'Canned Goods')
+  if (has('frozen')) {
+    if (MEAT.has(rule?.category)) return place('freezer', rule.category)
+    const food = bestRule(name.filter(w => w !== 'frozen'), PHRASES)
+    return place('freezer', food?.category === 'Fresh Produce' ? 'Frozen Produce' : 'Frozen Meals')
+  }
+  if ((has('dried') || has('ground')) && name.some(w => HERBS.has(w))) return place('pantry', 'Spices')
+
+  return rule ? place(rule.location, rule.category) : place('pantry', 'Other')
+}
+
+// Fresh produce comes from Pilgrim's; everything else from the grocery store.
+export function getDefaultStore(itemName) {
+  return getDefaultLocation(itemName).category === 'Fresh Produce' ? "Pilgrim's" : 'Grocery Store'
 }
 
 // Common units

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { authFetch } from '../lib/authFetch'
-import { TAXONOMY } from '../lib/constants'
+import { TAXONOMY, hasKeyword } from '../lib/constants'
 import { queryClient } from '../lib/queryClient'
 import { keys } from '../queries/keys'
 import { mergeInventoryItem } from '../queries/writes'
@@ -54,9 +54,8 @@ function fixCategory(item, location) {
   // Pass 2: item name contains keywords for a known category
   const keywords = CATEGORY_KEYWORDS[location]
   if (keywords) {
-    const nameLower = item.name.toLowerCase()
     for (const [cat, kws] of Object.entries(keywords)) {
-      if (kws.some(kw => nameLower.includes(kw))) {
+      if (kws.some(kw => hasKeyword(item.name, kw))) {
         return { ...item, category: cat, subcategory: null }
       }
     }

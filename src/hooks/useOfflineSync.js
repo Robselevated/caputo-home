@@ -1,10 +1,13 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { supabase } from '../lib/supabase'
-import { getPendingWrites, clearWrite, getPendingCount, incrementWriteAttempts, onQueueChange } from '../lib/db'
+import { getPendingWrites, clearWrite, getPendingCount, incrementWriteAttempts, markWriteSent, remapQueuedItem, onQueueChange } from '../lib/db'
 import { checkOffGroceryItem } from '../lib/checkOff'
 import { queryClient } from '../lib/queryClient'
 import { keys } from '../queries/keys'
 import { mergeInventoryItem } from '../queries/writes'
+import { mergeAlreadyApplied } from '../queries/pending'
+import { isNetworkFailure } from '../lib/netError'
+import { normalizeName } from '../lib/normalizeName'
 import { toastWriteDropped } from '../lib/offlineToasts'
 
 const MAX_SYNC_ATTEMPTS = 5
@@ -22,20 +25,39 @@ function ok(res) {
   return res
 }
 
-// Same merge (and not-deployed fallback) as the online path.
-const mergeInventory = (data) => mergeInventoryItem(supabase, data)
+// Same merge (and not-deployed fallback) as the online path. A merge adds to
+// the quantity, so one that may already have landed is checked first; sending
+// it twice would double the item. Resolves to the kitchen row's id.
+async function mergeInventory(write) {
+  const { data } = write
+  if (write.maybeSent) {
+    const { data: rows } = ok(await supabase.from('inventory_items').select('id, qty')
+      .eq('household_id', data.household_id).eq('location', data.location).eq('name_key', normalizeName(data.name)).limit(1))
+    const row = rows?.[0]
+    if (mergeAlreadyApplied(write, row)) return row.id
+  }
+  const { item } = await mergeInventoryItem(supabase, data)
+  return item?.id ?? null
+}
+
+// The row a write is about, so later writes to it can wait for this one.
+const targetOf = (write) => write.itemId ?? write.item?.id ?? write.data?.id ?? write.tempId ?? null
 
 async function replay(write) {
   switch (write.type) {
-    case 'insert':
-      return ok(await supabase.from('grocery_items').insert(write.data))
+    case 'insert': {
+      const res = await supabase.from('grocery_items').insert(write.data)
+      // Its id is already there: an earlier try saved it and the answer got lost.
+      return res?.error?.code === '23505' ? res : ok(res)
+    }
     case 'update':
       return ok(await supabase.from('grocery_items').update(write.changes).eq('id', write.itemId))
     case 'delete':
       return ok(await supabase.from('grocery_items').delete().eq('id', write.itemId))
     case 'check': {
-      const { item, householdId, userId } = write
-      return ok(await checkOffGroceryItem(supabase, { item, householdId, userId }))
+      const { item, householdId, userId, location, category, unit } = write
+      const place = location ? { location, category, unit } : undefined
+      return ok(await checkOffGroceryItem(supabase, { item, householdId, userId, place }))
     }
     case 'reorder': {
       const { orderedIds, userId } = write
@@ -51,7 +73,7 @@ async function replay(write) {
     }
     case 'inventory_add':
     case 'inventory_merge':
-      return mergeInventory(write.data)
+      return mergeInventory(write)
     case 'inventory_delete':
       return ok(await supabase.from('inventory_items').delete().eq('id', write.itemId).select('id'))
     case 'inventory_update':
@@ -112,11 +134,27 @@ export function useOfflineSync(householdId) {
           .map(queryKey => queryClient.cancelQueries({ queryKey })))
       }
       const writes = await getPendingWrites()
-      for (const write of writes) {
+      const waiting = new Set() // rows with a write that has not gone through
+      const realIds = new Map()
+      for (const queued of writes) {
+        const write = realIds.has(queued.itemId) ? { ...queued, itemId: realIds.get(queued.itemId) } : queued
+        const target = targetOf(write)
+        if (target && waiting.has(target)) continue
         try {
-          await replay(write)
+          const result = await replay(write)
+          if (write.tempId && typeof result === 'string' && result !== write.tempId) {
+            realIds.set(write.tempId, result)
+            await remapQueuedItem(write.tempId, result)
+          }
           await clearWrite(write.id)
         } catch (err) {
+          if (isNetworkFailure(err)) {
+            // Still no real signal. Keep everything, in order, and try again
+            // later; this never counts towards giving up.
+            await markWriteSent(write.id)
+            break
+          }
+          if (target) waiting.add(target)
           console.error('Sync error for write:', write.id, err)
           const attempts = await incrementWriteAttempts(write.id)
           if (attempts >= MAX_SYNC_ATTEMPTS) {
@@ -141,7 +179,7 @@ export function useOfflineSync(householdId) {
       } else {
         retry.backoff = 0
       }
-      if (householdId) {
+      if (householdId && remaining < writes.length) {
         queryClient.invalidateQueries({ queryKey: keys.grocery(householdId) })
         queryClient.invalidateQueries({ queryKey: keys.inventory(householdId) })
         queryClient.invalidateQueries({ queryKey: keys.recentlyBought(householdId) })

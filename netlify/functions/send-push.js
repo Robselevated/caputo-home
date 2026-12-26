@@ -10,6 +10,9 @@ const supabase = createClient(
 
 const ACTIONS = ['added', 'checked_off', 'removed']
 const MAX_ITEM_NAME = 80
+const MAX_ENDPOINT = 2000
+// At most one notification an hour per phone.
+const DEBOUNCE_MS = 60 * 60 * 1000
 
 // Set up lazily: a missing VAPID var at import time used to throw on cold
 // start and fail every call with an opaque 502.
@@ -58,93 +61,64 @@ export async function handler(event) {
     const { allowed } = await checkRateLimit(changed_by_user_id, 'send-push', 300)
     if (!allowed) return { statusCode: 429, body: JSON.stringify({ error: 'Rate limit exceeded. Try again later.' }) }
 
-    // Queue this change
+    // Queue this change. The phones share one login, so the phone (its push
+    // endpoint) says who made it, not the user.
+    const from_endpoint = typeof body.from_endpoint === 'string' ? body.from_endpoint.slice(0, MAX_ENDPOINT) : null
     await supabase.from('grocery_notifications').insert({
       household_id,
       changed_by: changed_by_user_id,
       action,
       item_name,
+      from_endpoint,
     })
 
-    if (!ensureVapid()) return { statusCode: 200, body: JSON.stringify({ queued: true }) }
+    if (!ensureVapid()) {
+      console.warn('send-push: VAPID keys are not set, nothing sent')
+      return { statusCode: 200, body: JSON.stringify({ queued: true }) }
+    }
 
-    // Check if we should send now (1-hour debounce per recipient)
-    const { data: recipients } = await supabase
-      .from('users')
-      .select('id, name, push_subscription, last_notified_at')
+    const { data: devices, error: devicesError } = await supabase
+      .from('push_devices')
+      .select('id, endpoint, subscription, last_notified_at')
       .eq('household_id', household_id)
-      .neq('id', changed_by_user_id)
+    if (devicesError) console.error('send-push: could not read devices:', devicesError.message)
 
-    if (!recipients) return { statusCode: 200, body: JSON.stringify({ queued: true }) }
-
-    const { data: changer } = await supabase
-      .from('users')
-      .select('name')
-      .eq('id', changed_by_user_id)
-      .single()
-    const changerName = changer?.name || 'Someone'
-
-    // Read the queue once. Only these rows are cleared afterwards, and only
-    // after the loop, so every recipient in this pass sees the same summary.
+    const readAt = new Date().toISOString()
+    // Read the queue once; each phone gets what the others did since it was
+    // last told. Rows stay until they are a day old, because another phone may
+    // still be waiting out its hour.
     const { data: pending } = await supabase
       .from('grocery_notifications')
-      .select('id, action, item_name, changed_by')
+      .select('id, action, item_name, from_endpoint, created_at')
       .eq('household_id', household_id)
       .order('created_at', { ascending: true })
-    let sentAny = false
 
-    for (const recipient of recipients) {
-      if (!recipient.push_subscription) continue
+    for (const device of devices ?? []) {
+      if (device.endpoint === from_endpoint) continue
+      const last = device.last_notified_at ? new Date(device.last_notified_at).getTime() : 0
+      if (Date.now() - last < DEBOUNCE_MS) continue
 
-      // Check 1-hour debounce
-      if (recipient.last_notified_at) {
-        const elapsed = (Date.now() - new Date(recipient.last_notified_at).getTime()) / 1000 / 60
-        if (elapsed < 60) continue
-      }
-
-      if (!pending || pending.length === 0) continue
-
-      // Build summary message
-      const added = pending.filter(p => p.action === 'added').map(p => p.item_name)
-      const checked = pending.filter(p => p.action === 'checked_off').map(p => p.item_name)
-      const removed = pending.filter(p => p.action === 'removed').map(p => p.item_name)
-
-      const parts = []
-      if (added.length > 0) parts.push(`added ${formatList(added)}`)
-      if (checked.length > 0) parts.push(`checked off ${formatList(checked)}`)
-      if (removed.length > 0) parts.push(`removed ${formatList(removed)}`)
-
-      const body = `${changerName} ${parts.join(' and ')}`
+      const news = (pending ?? []).filter(p => p.from_endpoint !== device.endpoint && new Date(p.created_at).getTime() > last)
+      if (news.length === 0) continue
 
       try {
         await webpush.sendNotification(
-          recipient.push_subscription,
-          JSON.stringify({
-            title: 'Grocery List',
-            body,
-            icon: '/icon-192.png',
-          })
+          device.subscription,
+          JSON.stringify({ title: 'Grocery List', body: summarize(news), icon: '/icon-192.png', url: '/grocery' })
         )
-
         await supabase
-          .from('users')
-          .update({ last_notified_at: new Date().toISOString() })
-          .eq('id', recipient.id)
-        sentAny = true
+          .from('push_devices')
+          .update({ last_notified_at: readAt })
+          .eq('id', device.id)
       } catch (pushErr) {
-        console.error(`Push failed for user ${recipient.id}:`, pushErr)
-        if (pushErr.statusCode === 410) {
-          await supabase
-            .from('users')
-            .update({ push_subscription: null })
-            .eq('id', recipient.id)
+        console.error(`Push failed for device ${device.id}:`, pushErr?.statusCode ?? pushErr?.message)
+        // Gone for good: the app was removed or notifications were turned off.
+        if (pushErr?.statusCode === 404 || pushErr?.statusCode === 410) {
+          await supabase.from('push_devices').delete().eq('id', device.id)
         }
       }
     }
 
-    if (sentAny && pending?.length) {
-      await supabase.from('grocery_notifications').delete().in('id', pending.map(p => p.id))
-    }
     // Nothing keeps a stale change worth summarising after a day.
     const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
     await supabase.from('grocery_notifications').delete().eq('household_id', household_id).lt('created_at', dayAgo)
@@ -154,6 +128,16 @@ export async function handler(event) {
     console.error('Push notification error:', err)
     return { statusCode: 500, body: JSON.stringify({ error: 'Failed to process notification' }) }
   }
+}
+
+// "Added Milk and Eggs. Checked off Bread."
+function summarize(changes) {
+  const names = (action) => [...new Set(changes.filter(c => c.action === action).map(c => c.item_name))]
+  return [['added', 'Added'], ['checked_off', 'Checked off'], ['removed', 'Removed']]
+    .map(([action, verb]) => [verb, names(action)])
+    .filter(([, list]) => list.length > 0)
+    .map(([verb, list]) => `${verb} ${formatList(list)}.`)
+    .join(' ')
 }
 
 function formatList(items) {

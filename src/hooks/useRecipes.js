@@ -34,7 +34,7 @@ async function parseRecipeUrl(url) {
   })
   if (!response.ok) {
     const errBody = await response.json().catch(() => null)
-    return { error: importErrorMessage(response, errBody) }
+    return { error: importErrorMessage(response, errBody), rateLimited: response.status === 429 }
   }
   return { parsed: await response.json() }
 }
@@ -83,6 +83,8 @@ function buildIngredientRows(recipeId, ingredients) {
 
 // What the parse functions return -> a recipes row. Servings and times must
 // be whole numbers; a yield like "4-6 servings" is kept in the notes.
+const isBlankField = (v) => v == null || v === '' || (Array.isArray(v) && v.length === 0)
+
 function toRecipeRow(parsed, { url } = {}) {
   const servings = toInt(parsed.servings)
   // Only a yield that says more than the number is worth a note ("4-6
@@ -235,21 +237,39 @@ export function useRecipes(householdId) {
     return { error: deleteError || null }
   }
 
-  const reimportRecipe = async (id, sourceUrl) => {
+  // `fillOnly` adds what the recipe is missing and leaves the rest alone. The
+  // full refresh replaces it all, so the pages ask first.
+  const reimportRecipe = async (id, sourceUrl, { fillOnly = false } = {}) => {
     try {
-      const { parsed, error: parseError } = await parseRecipeUrl(sourceUrl)
-      if (parseError) return { error: parseError }
+      const { parsed, error: parseError, rateLimited } = await parseRecipeUrl(sourceUrl)
+      if (parseError) return { error: parseError, rateLimited }
 
       // Never touch notes on a re-import: that field belongs to the cook, and
       // so does the meal type they picked.
-      const { notes: _ignored, ...fields } = toRecipeRow(parsed)
-      const before = (qc.getQueryData(key) ?? []).find(r => r.id === id)
-      if (before) fields.tags = keepMealType(before.tags, fields.tags)
-      const { error: recipeError } = await supabase.from('recipes').update(fields).eq('id', id)
-      if (recipeError) return { error: recipeError }
+      const { notes: _ignored, ...row } = toRecipeRow(parsed)
+      // A page that stopped listing something never erases what we have.
+      let fields = Object.fromEntries(Object.entries(row).filter(([, v]) => !isBlankField(v)))
+      let hasIngredients = false
+      if (fillOnly) {
+        // The saved row, not the cache: an edit from the other phone counts.
+        const { data: saved, error: readError } = await supabase
+          .from('recipes').select('*, ingredients:recipe_ingredients(id)').eq('id', id).single()
+        if (readError) return { error: readError }
+        hasIngredients = saved.ingredients?.length > 0
+        fields = Object.fromEntries(Object.entries(fields).filter(([k]) => isBlankField(saved[k])))
+      } else {
+        const before = (qc.getQueryData(key) ?? []).find(r => r.id === id)
+        if (before && fields.tags) fields.tags = keepMealType(before.tags, fields.tags)
+      }
+      if (Object.keys(fields).length > 0) {
+        const { error: recipeError } = await supabase.from('recipes').update(fields).eq('id', id)
+        if (recipeError) return { error: recipeError }
+      }
 
-      const { error } = await replaceIngredients(id, parsed.ingredients)
-      if (error) return { error }
+      if (!hasIngredients && parsed.ingredients?.length) {
+        const { error } = await replaceIngredients(id, parsed.ingredients)
+        if (error) return { error }
+      }
 
       patchGrid(id, pickGrid(fields))
       qc.invalidateQueries({ queryKey: keys.recipe(id) })

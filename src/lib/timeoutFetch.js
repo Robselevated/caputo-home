@@ -41,3 +41,20 @@ export function makeTimeoutFetch(timeoutMs = SUPABASE_FETCH_TIMEOUT_MS, fetchImp
     )
   }
 }
+
+// While an expired token waits for signal to refresh, the SDK sends data
+// requests with the public key instead. The server answers those politely with
+// nothing: an empty list that would replace the saved one, or a delete that
+// "worked" on zero rows. With a session still on the phone, fail them the way a
+// dead connection does, so lists stay put and changes are queued.
+export function holdSignedOutRequests(fetchImpl, { anonKey, hasSession }) {
+  return function heldFetch(input, init = {}) {
+    if (requestUrl(input).includes('/rest/v1/')) {
+      const auth = new Headers(init.headers ?? input?.headers).get('Authorization')
+      if (auth === `Bearer ${anonKey}` && hasSession()) {
+        return Promise.reject(new TypeError('Failed to fetch: waiting for the session to refresh'))
+      }
+    }
+    return fetchImpl(input, init)
+  }
+}

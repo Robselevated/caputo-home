@@ -136,6 +136,11 @@ export function AuthProvider({ children }) {
       (event, session) => {
         if (!mounted) return
         const nextUser = session?.user ?? null
+        // An expired token on a weak signal arrives here as a null session.
+        // The SDK drops the stored session only when the server refuses it or
+        // someone signs out; while it is still there, stay on the saved lists.
+        // The SDK keeps retrying and TOKEN_REFRESHED catches everything up.
+        if (!nextUser && event !== 'SIGNED_OUT' && readPersistedUser()) return
         const prevUserId = currentUserIdRef.current
         currentUserIdRef.current = nextUser?.id ?? null
         const sameUser = !!nextUser && nextUser.id === prevUserId

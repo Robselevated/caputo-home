@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
-import { makeTimeoutFetch } from './timeoutFetch'
+import { makeTimeoutFetch, holdSignedOutRequests } from './timeoutFetch'
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
@@ -14,7 +14,8 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   global: {
     // Bound every SDK request so a cold-radio token refresh can't stall forever
     // and wedge GoTrue's init lock (the "spinner forever on first open" bug).
-    fetch: makeTimeoutFetch(),
+    // Outermost, so a request with no usable token never leaves the phone.
+    fetch: holdSignedOutRequests(makeTimeoutFetch(), { anonKey: supabaseAnonKey, hasSession: () => !!readPersistedUser() }),
   },
 })
 

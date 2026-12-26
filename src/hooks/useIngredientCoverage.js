@@ -3,7 +3,8 @@ import { useQuery } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import { hasMatch, buildInventoryIndex } from '../lib/ingredientMatch'
 import { keys, STALE } from '../queries/keys'
-import { fetchRecipeIngredients, fetchInventory } from '../queries/fetchers'
+import { fetchRecipeIngredients } from '../queries/fetchers'
+import { fetchInventoryWithPending } from '../queries/pending'
 
 const EMPTY = []
 
@@ -23,7 +24,7 @@ export function useIngredientCoverage(householdId, recipes) {
 
   const { data: inventory = EMPTY } = useQuery({
     queryKey: keys.inventory(householdId),
-    queryFn: () => fetchInventory(supabase, householdId),
+    queryFn: () => fetchInventoryWithPending(supabase, householdId),
     enabled: !!householdId,
     staleTime: STALE.inventory,
   })

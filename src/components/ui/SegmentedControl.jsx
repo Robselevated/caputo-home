@@ -1,4 +1,4 @@
-// Fridge | Freezer | Pantry switcher. `options[].activeClass` colors the
+// Fridge | Freezer | Pantry | Home switcher. `options[].activeClass` colors the
 // selected label (the location accent); `activeClass` is the fallback.
 export function SegmentedControl({ label, options, value, onChange, activeClass = 'text-ink' }) {
   return (

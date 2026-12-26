@@ -58,7 +58,9 @@ export default function CookbookPage() {
   const showTab = tab && !query
   const tabRecipes = showTab ? collections.get(tab.key) : []
 
-  const linked = useMemo(() => recipes.filter(r => r.source_url), [recipes])
+  // Linked recipes with a gap the original page may fill. Refreshing here only
+  // ever fills gaps; replacing a recipe is on its own page, behind a question.
+  const gaps = useMemo(() => recipes.filter(r => r.source_url && (!r.image_url || (!r.prep_time && !r.cook_time))), [recipes])
   const filtering = query.length > 0 || !!tab
   const booting = loading && recipes.length === 0
 
@@ -90,33 +92,39 @@ export default function CookbookPage() {
   const handleRefresh = async (recipe) => {
     if (!recipe.source_url || refreshingId) return
     setRefreshingId(recipe.id)
-    const { error } = await reimportRecipe(recipe.id, recipe.source_url)
+    const { error } = await reimportRecipe(recipe.id, recipe.source_url, { fillOnly: true })
     setRefreshingId(null)
     if (error) toast({ message: errorText(error, `Could not refresh ${recipe.name}`), tone: 'error' })
   }
 
   const runBulk = async () => {
     setConfirmBulk(false)
-    const list = linked
+    const list = gaps
     const failed = []
+    let done = 0
     for (let i = 0; i < list.length; i++) {
       setBulk({ current: i + 1, total: list.length })
       let res
       try {
-        res = await reimportRecipe(list[i].id, list[i].source_url)
+        res = await reimportRecipe(list[i].id, list[i].source_url, { fillOnly: true })
       } catch (error) {
         res = { error }
       }
-      if (res?.error) failed.push(list[i].name)
+      if (!res?.error) { done += 1; continue }
+      if (res.rateLimited) {
+        setBulk(null)
+        toast({ message: `Checked ${done} of ${plural(list.length, 'recipe')}. That's the limit for now, try the rest in an hour.`, durationMs: 8000 })
+        return
+      }
+      failed.push(list[i].name)
     }
     setBulk(null)
-    const done = list.length - failed.length
     if (failed.length === 0) {
-      toast({ message: `Refreshed ${plural(list.length, 'recipe')} from their links` })
+      toast({ message: `Checked ${plural(list.length, 'recipe')} for missing details` })
     } else {
       const names = failed.length <= 3 ? `: ${failed.join(', ')}` : ''
       toast({
-        message: `Refreshed ${plural(done, 'recipe')}. ${plural(failed.length, 'recipe')} could not be refreshed${names}`,
+        message: `Checked ${plural(done, 'recipe')}. ${plural(failed.length, 'recipe')} could not be read${names}`,
         tone: 'error',
         durationMs: 8000,
       })
@@ -185,10 +193,10 @@ export default function CookbookPage() {
         </section>
       )}
 
-      {linked.length > 0 && !filtering && (
+      {gaps.length > 0 && !filtering && (
         <Button variant="ghost" onClick={() => setConfirmBulk(true)} disabled={!!bulk}>
           <RefreshCw size={18} aria-hidden="true" className={bulk ? 'animate-spin' : ''} />
-          {bulk ? `Refreshing ${bulk.current} of ${bulk.total}` : `Refresh ${plural(linked.length, 'linked recipe')}`}
+          {bulk ? `Checking ${bulk.current} of ${bulk.total}` : `Fill in ${plural(gaps.length, 'recipe')} missing details`}
         </Button>
       )}
 
@@ -197,16 +205,16 @@ export default function CookbookPage() {
       <Sheet
         open={confirmBulk}
         onClose={() => setConfirmBulk(false)}
-        title="Refresh linked recipes?"
+        title="Fill in missing details?"
         footer={
           <div className="flex gap-2">
             <Button variant="secondary" className="flex-1" onClick={() => setConfirmBulk(false)}>Not now</Button>
-            <Button className="flex-1 bg-accent-cookbook" onClick={runBulk}>Refresh all</Button>
+            <Button className="flex-1 bg-accent-cookbook" onClick={runBulk}>Fill them in</Button>
           </div>
         }
       >
         <p className="pb-2 text-[15px] text-ink-2">
-          This re-reads {plural(linked.length, 'recipe')} from their original links to pick up ingredient sections, photos and fixes. Your own notes stay.
+          This reads the original links again for {plural(gaps.length, 'recipe')} with no photo or cooking time. It only fills in what is blank. Nothing you have is changed.
         </p>
       </Sheet>
     </div>

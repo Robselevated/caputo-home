@@ -7,6 +7,8 @@ vi.mock('../lib/supabase', async () => {
 })
 vi.mock('../lib/db', () => ({
   queueWrite: vi.fn(async () => true),
+  getPendingCount: vi.fn(async () => 0),
+  getPendingWrites: vi.fn(async () => []),
 }))
 
 vi.mock('../lib/offlineToasts', () => ({ toastNotQueued: vi.fn(), toastWriteDropped: vi.fn() }))
@@ -199,5 +201,34 @@ describe('useGroceryList offline without IndexedDB', () => {
     await act(async () => { res = await result.current.deleteItem('g1') })
     expect(res).toEqual({ error: null, queued: true })
     expect(toastNotQueued).not.toHaveBeenCalled()
+  })
+})
+
+describe('useGroceryList when the phone says online but nothing gets through', () => {
+  const dead = { data: null, error: { message: 'TypeError: Load failed', code: '' } }
+
+  it.each([
+    ['add', 'grocery_items', 'insert', (r) => r.addItem({ name: 'Bread', userId: 'u1' }), 'insert', ['Milk', 'Bread']],
+    ['edit', 'grocery_items', 'update', (r) => r.updateItem('g1', { qty: 9 }, 'u1'), 'update', ['Milk']],
+    ['delete', 'grocery_items', 'delete', (r) => r.deleteItem('g1'), 'delete', []],
+    ['check-off', 'rpc', 'check_off_grocery_item', (r) => r.checkItem(milk, 'u1'), 'check', []],
+  ])('keeps the %s on screen and queues it, with no error', async (_, table, verb, act_, type, names) => {
+    supabase.setResult(table, verb, dead)
+    const { result } = await renderLoaded()
+    let res
+    await act(async () => { res = await act_(result.current) })
+    expect(res).toMatchObject({ error: null, queued: true })
+    expect(queueWrite).toHaveBeenCalledWith(expect.objectContaining({ type, maybeSent: true }))
+    expect(result.current.items.map(i => i.name)).toEqual(names)
+    expect(toast).not.toHaveBeenCalled()
+  })
+
+  it('lines up behind changes that are still waiting, so nothing overtakes them', async () => {
+    const { getPendingCount } = await import('../lib/db')
+    const { result } = await renderLoaded()
+    getPendingCount.mockResolvedValueOnce(1)
+    await act(async () => { await result.current.deleteItem('g1') })
+    expect(queueWrite).toHaveBeenCalledWith({ type: 'delete', itemId: 'g1' })
+    expect(supabase.callsFor('grocery_items', 'delete')).toHaveLength(0)
   })
 })

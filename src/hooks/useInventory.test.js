@@ -5,7 +5,7 @@ vi.mock('../lib/supabase', async () => {
   const { createFakeSupabase } = await import('../test/fakeSupabase')
   return { supabase: createFakeSupabase() }
 })
-vi.mock('../lib/db', () => ({ queueWrite: vi.fn(async () => true) }))
+vi.mock('../lib/db', () => ({ queueWrite: vi.fn(async () => true), getPendingCount: vi.fn(async () => 0), getPendingWrites: vi.fn(async () => []) }))
 vi.mock('../components/ui/Toast', () => {
   const toast = vi.fn(() => 1)
   toast.dismiss = vi.fn()
@@ -117,6 +117,15 @@ describe('useInventory.addItem', () => {
     act(() => { qc.setQueryData(keys.inventory('hh'), prev => applyChange(prev, { eventType: 'INSERT', new: apples, old: {} })) })
     expect(result.current.items.filter(i => i.id === 'c')).toHaveLength(1)
     expect(supabase.callsFor('inventory_items', 'select')).toHaveLength(1)
+  })
+
+  it('keeps and queues an add that never got through, with what a replay needs to not double it', async () => {
+    supabase.setResult('rpc', 'merge_inventory_item', { data: null, error: { message: 'TypeError: Load failed', code: '' } })
+    const { result } = await renderLoaded()
+    await act(async () => { await result.current.addItem({ name: 'rice', qty: 3, category: 'Dry Goods', userId: 'u1' }) })
+    expect(queueWrite).toHaveBeenCalledWith(expect.objectContaining({ type: 'inventory_merge', before: 1, tempId: 'a', maybeSent: true }))
+    expect(result.current.items.find(i => i.id === 'a').qty).toBe(4)
+    expect(toast).not.toHaveBeenCalled()
   })
 
   it('reports merged:true with the updated row when the name already exists', async () => {

@@ -33,17 +33,21 @@ const { handler } = await import('../send-push.js')
 const post = (body) => handler({ httpMethod: 'POST', headers: { authorization: 'Bearer t' }, body: JSON.stringify(body) })
 const opsOf = (table, op) => calls.filter(c => c.table === table && c.ops.some(([o]) => o === op))
 
+const device = (endpoint, last_notified_at = null) => ({ id: endpoint, endpoint, subscription: { endpoint }, last_notified_at })
+const change = (action, item_name, from_endpoint, ago = 0) => ({ id: item_name, action, item_name, from_endpoint, created_at: new Date(Date.now() - ago).toISOString() })
+const added = (extra) => post({ household_id: 'hh', action: 'added', item_name: 'Milk', from_endpoint: 'robs-phone', ...extra })
+const sentTo = () => webpush.sendNotification.mock.calls.map(([sub]) => sub.endpoint)
+
 beforeEach(() => {
   calls.length = 0
   for (const k of Object.keys(tables)) delete tables[k]
   vi.clearAllMocks()
   tables.users = (rec) => {
     if (rec.ops.some(([o]) => o === 'single') && rec.ops.some(([o, c]) => o === 'select' && c === 'household_id')) return { data: { household_id: 'hh' } }
-    if (rec.ops.some(([o]) => o === 'single')) return { data: { name: 'Rob' } }
-    if (rec.ops.some(([o]) => o === 'neq')) return { data: [{ id: 'chey', push_subscription: { endpoint: 'x' }, last_notified_at: null }] }
     return { data: null, error: null }
   }
-  tables.grocery_notifications = (rec) => (rec.ops.some(([o]) => o === 'order') ? { data: [{ id: 'n1', action: 'added', item_name: 'Milk' }] } : { data: null, error: null })
+  tables.grocery_notifications = (rec) => (rec.ops.some(([o]) => o === 'order') ? { data: [change('added', 'Milk', 'robs-phone')] } : { data: null, error: null })
+  tables.push_devices = (rec) => (rec.ops.some(([o]) => o === 'select') ? { data: [device('robs-phone'), device('cheys-phone')] } : { data: null, error: null })
 })
 
 describe('send-push', () => {
@@ -68,12 +72,32 @@ describe('send-push', () => {
     expect((await post({ household_id: 'hh', action: 'added', item_name: 'Milk' })).statusCode).toBe(429)
   })
 
-  it('sends one push and clears only the rows it read', async () => {
-    const res = await post({ household_id: 'hh', action: 'added', item_name: 'Milk' })
-    expect(res.statusCode).toBe(200)
-    expect(webpush.sendNotification).toHaveBeenCalledTimes(1)
-    expect(JSON.parse(webpush.sendNotification.mock.calls[0][1]).body).toBe('Rob added Milk')
-    const cleared = opsOf('grocery_notifications', 'delete').find(c => c.ops.some(([o]) => o === 'in'))
-    expect(cleared.ops.find(([o]) => o === 'in')).toEqual(['in', 'id', ['n1']])
+  it('tells the other phone on the same login, never the one that made the change', async () => {
+    expect((await added()).statusCode).toBe(200)
+    expect(sentTo()).toEqual(['cheys-phone'])
+    expect(JSON.parse(webpush.sendNotification.mock.calls[0][1]).body).toBe('Added Milk.')
+  })
+
+  it('sums up only what others did since the phone was last told', async () => {
+    const hour = 60 * 60 * 1000
+    tables.push_devices = (rec) => (rec.ops.some(([o]) => o === 'select') ? { data: [device('cheys-phone', new Date(Date.now() - 2 * hour).toISOString())] } : {})
+    tables.grocery_notifications = (rec) => (rec.ops.some(([o]) => o === 'order')
+      ? { data: [change('added', 'Old news', 'robs-phone', 3 * hour), change('added', 'Her own', 'cheys-phone'), change('added', 'Milk', 'robs-phone'), change('added', 'Eggs', 'robs-phone'), change('checked_off', 'Bread', 'robs-phone')] }
+      : {})
+    await added()
+    expect(JSON.parse(webpush.sendNotification.mock.calls[0][1]).body).toBe('Added Milk and Eggs. Checked off Bread.')
+  })
+
+  it('waits an hour between notifications', async () => {
+    tables.push_devices = () => ({ data: [device('cheys-phone', new Date(Date.now() - 60 * 1000).toISOString())] })
+    await added()
+    expect(webpush.sendNotification).not.toHaveBeenCalled()
+  })
+
+  it.each([404, 410])('forgets a phone whose subscription is gone (%s)', async (statusCode) => {
+    webpush.sendNotification.mockRejectedValueOnce(Object.assign(new Error('gone'), { statusCode }))
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    await added()
+    expect(opsOf('push_devices', 'delete')[0].ops).toContainEqual(['eq', 'id', 'cheys-phone'])
   })
 })
