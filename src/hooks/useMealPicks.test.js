@@ -101,4 +101,27 @@ describe('useMealPicks', () => {
     expect(result.current.picks.map(p => p.id)).toEqual(['a'])
     expect(chainHas(supabase.callsFor('meal_picks', 'delete')[0], 'in', 'id', ['b'])).toBe(true)
   })
+
+  it('planNight sends the meal already on that night back to its list first', async () => {
+    supabase.setResult('meal_picks', 'select', { data: [
+      { id: 'a', name: 'Tacos', section: "Rob's Picks", planned_for: '2026-12-26', created_at: '2026-01-01T00:00:00Z' },
+      { id: 'b', name: 'Soup', section: "Cheyene's Picks", planned_for: null, created_at: '2026-01-02T00:00:00Z' },
+    ], error: null })
+    supabase.setResult('meal_picks', 'update', { data: null, error: null })
+    const { result } = await renderLoaded()
+    await act(async () => { await result.current.planNight('2026-12-26', { pickId: 'b' }) })
+    const sent = supabase.callsFor('meal_picks', 'update').map(c => [c.chain.find(([m, col]) => m === 'eq' && col === 'id')[2], c.chain.find(([m]) => m === 'update')[1]])
+    expect(sent).toEqual([['a', { planned_for: null }], ['b', { planned_for: '2026-12-26' }]])
+    expect(result.current.picks.map(p => p.planned_for)).toEqual([null, '2026-12-26'])
+  })
+
+  it('planNight puts the old meal back when the new one cannot be saved', async () => {
+    supabase.setResult('meal_picks', 'select', { data: [{ id: 'a', name: 'Tacos', section: "Rob's Picks", planned_for: '2026-12-26', created_at: '2026-01-01T00:00:00Z' }], error: null })
+    supabase.setResult('meal_picks', 'update', { data: null, error: null })
+    supabase.setResult('meal_picks', 'insert', { data: null, error: { message: 'offline' } })
+    const { result } = await renderLoaded()
+    await act(async () => { await result.current.planNight('2026-12-26', { section: "Rob's Picks", values: { userId: 'u1', name: 'Soup' } }) })
+    expect(result.current.picks).toHaveLength(1)
+    expect(result.current.picks[0]).toMatchObject({ id: 'a', planned_for: '2026-12-26' })
+  })
 })

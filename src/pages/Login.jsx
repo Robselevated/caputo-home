@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Navigate } from 'react-router'
 import { useAuth } from '../hooks/useAuth'
+import { Logo } from '../components/Logo'
 import { Button } from '../components/ui/Button'
 import { Field, Input } from '../components/ui/Field'
 import { BUILD_ID } from '../lib/buildId'
@@ -24,26 +25,24 @@ export default function Login() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-ground px-5 py-8">
-      <div className="flex w-full max-w-xs flex-col items-center">
-        <img src="/splash-icon.png" alt="" width="80" height="80" className="mb-5 h-20 w-20 rounded-tile shadow-soft" />
-        <h1 className="font-heading text-[32px] font-extrabold leading-[1.1] tracking-[-0.02em] text-ink">Caputo Home</h1>
-        <p className="mt-1.5 text-sm text-ink-2">Sign in to your household</p>
+    <div className="mx-auto flex min-h-screen max-w-md flex-col bg-ground px-6 pb-[max(env(safe-area-inset-bottom,0px),1.5rem)] pt-[max(env(safe-area-inset-top,0px),1rem)]">
+      <div className="mt-[9vh]"><Logo size={112} /></div>
+      <h1 className="mt-7 font-heading text-[38px] font-extrabold leading-[1.02] tracking-[-0.035em] text-olive-dark">Caputo Home</h1>
+      <p className="mb-[22px] mt-1.5 text-ink-2">Sign in to your household</p>
 
-        <form onSubmit={handleSubmit} aria-label="Sign in" className="mt-8 flex w-full flex-col gap-4">
-          <Field label="Email" htmlFor="login-email">
-            <Input id="login-email" type="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
-          </Field>
-          <Field label="Password" htmlFor="login-password">
-            <Input id="login-password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
-          </Field>
-          {error && <p role="alert" className="rounded-row bg-danger-tile px-4 py-3 text-sm font-medium text-danger-ink">{error}</p>}
-          <Button type="submit" className="w-full bg-accent-grocery" disabled={submitting}>
-            {submitting ? 'Signing in' : 'Sign in'}
-          </Button>
-        </form>
-      </div>
-      <p className="mt-8 text-[11px] tracking-wide text-ink-3">v{BUILD_ID}</p>
+      <form onSubmit={handleSubmit} aria-label="Sign in" className="flex flex-col gap-3.5">
+        <Field label="Email" htmlFor="login-email">
+          <Input id="login-email" type="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" required />
+        </Field>
+        <Field label="Password" htmlFor="login-password">
+          <Input id="login-password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" required />
+        </Field>
+        {error && <p role="alert" className="rounded-row bg-danger-tile px-4 py-3 text-sm font-semibold text-danger-ink">{error}</p>}
+        <Button type="submit" className="mt-1.5 w-full" disabled={submitting}>
+          {submitting ? 'Signing in' : 'Sign in'}
+        </Button>
+      </form>
+      <p className="mt-auto pt-8 text-center text-[13px] text-ink-2">v{BUILD_ID}</p>
     </div>
   )
 }

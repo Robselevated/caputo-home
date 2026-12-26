@@ -1,19 +1,19 @@
-// Text button. primary expects a bg class from the caller (the section accent)
-// and falls back to ink so it is never invisible.
+// Text button: a full pill, 50px tall (44px small).
 const VARIANTS = {
-  primary: 'text-white',
-  secondary: 'bg-control text-ink',
+  primary: 'bg-olive text-white active:bg-olive-dark',
+  secondary: 'bg-control text-ink active:bg-track',
   ghost: 'bg-transparent text-ink-2',
   danger: 'bg-danger-tile text-danger-ink',
+  butter: 'bg-butter text-ink',
+  dark: 'bg-olive-dark text-white',
 }
 
 export function Button({ variant = 'primary', size = 'md', className = '', type = 'button', children, ...rest }) {
-  const bg = variant === 'primary' && !/\bbg-/.test(className) ? 'bg-ink' : ''
-  const height = size === 'sm' ? 'h-9 px-3.5 text-sm' : 'h-11 px-[18px] text-[15px]'
+  const box = size === 'sm' ? 'min-h-[44px] px-4 text-sm font-semibold' : 'min-h-[50px] px-5 text-[15px] font-bold'
   return (
     <button
       type={type}
-      className={`inline-flex items-center justify-center gap-2 rounded-bar font-semibold transition-[transform,opacity] active:scale-[0.97] disabled:opacity-40 disabled:active:scale-100 ${height} ${VARIANTS[variant]} ${bg} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 rounded-full text-center transition-[transform,opacity,background-color] active:scale-[0.98] disabled:opacity-40 disabled:active:scale-100 ${box} ${VARIANTS[variant]} ${className}`}
       {...rest}
     >
       {children}

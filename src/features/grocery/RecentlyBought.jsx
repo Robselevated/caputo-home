@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react'
 import { History, Plus } from 'lucide-react'
 import { Sheet } from '../../components/ui/Sheet'
 import { Button } from '../../components/ui/Button'
-import { storeTheme } from './storeTheme'
+import { SectionTitle } from '../../components/ui/Card'
+import { storeLabel } from './storeTheme'
 
 const DAYS = 14
 
@@ -55,23 +56,23 @@ export function RecentlyBought({ items, onAddBack }) {
   if (chips.length === 0) return null
 
   return (
-    <section className="flex flex-col gap-2.5">
-      <div className="flex items-center justify-between px-1">
-        <h2 className="font-heading text-[17px] font-bold text-ink">Recently bought</h2>
-        <button type="button" onClick={() => setShowHistory(true)} className="flex h-10 items-center gap-1.5 rounded-full px-2 text-[13px] font-semibold text-accent-grocery">
-          <History size={16} aria-hidden="true" />History
+    <section className="mt-2">
+      <div className="mb-1 flex min-h-[44px] items-center justify-between">
+        <SectionTitle>Recently bought</SectionTitle>
+        <button type="button" onClick={() => setShowHistory(true)} className="flex h-11 items-center gap-1.5 text-sm font-semibold text-olive">
+          <History size={17} aria-hidden="true" />History
         </button>
       </div>
-      <div className="-mx-5 flex gap-1.5 overflow-x-auto px-5 pb-1 no-scrollbar">
+      <div className="-mx-5 flex gap-2 overflow-x-auto px-5 no-scrollbar">
         {chips.map(i => (
           <button
             key={i.id}
             type="button"
             onClick={() => onAddBack(i)}
             aria-label={`Add ${i.name} back to the list`}
-            className="flex h-10 shrink-0 items-center gap-1 rounded-full border border-hairline bg-surface pl-2.5 pr-3.5 text-[13px] font-semibold text-ink active:bg-control"
+            className="flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-field bg-surface pl-3 pr-4 text-sm font-semibold text-ink active:bg-control"
           >
-            <Plus size={16} aria-hidden="true" className="text-ink-3" />{i.name}
+            <Plus size={16} aria-hidden="true" />{i.name}
           </button>
         ))}
       </div>
@@ -79,22 +80,19 @@ export function RecentlyBought({ items, onAddBack }) {
       <Sheet open={showHistory} onClose={() => setShowHistory(false)} title="Recently bought">
         <div className="flex flex-col gap-4 pb-2">
           {byDay.map(([day, rows]) => (
-            <div key={day} className="flex flex-col gap-1.5">
-              <h3 className="px-1 text-[13px] font-semibold text-ink-2">{formatDayLabel(day)}</h3>
-              {rows.map(i => {
-                const t = storeTheme(i.store)
-                return (
-                  <div key={i.id} className="flex items-center gap-3 rounded-row bg-control py-2 pl-3.5 pr-2">
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-base font-semibold text-ink">
-                        {i.name}{i.totalQty > 1 && <span className="ml-1.5 text-[13px] font-medium text-ink-2">x{i.totalQty}</span>}
-                      </p>
-                      {i.store && <p className={`text-[13px] font-semibold ${t.ink}`}>{i.store}</p>}
-                    </div>
-                    <Button size="sm" variant="secondary" className="bg-surface" onClick={() => onAddBack(i)}>Add back</Button>
+            <div key={day}>
+              <h3 className="mb-1.5 font-body text-sm font-semibold tracking-normal text-ink-2">{formatDayLabel(day)}</h3>
+              {rows.map(i => (
+                <div key={i.id} className="flex min-h-[60px] items-center gap-2.5 border-t border-hairline">
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold text-ink">
+                      {i.name}{i.totalQty > 1 && <span className="ml-1.5 text-sm font-medium text-ink-2">x{i.totalQty}</span>}
+                    </p>
+                    <p className="text-sm text-ink-2">{storeLabel(i.store)}</p>
                   </div>
-                )
-              })}
+                  <Button size="sm" variant="secondary" onClick={() => onAddBack(i)}>Add back</Button>
+                </div>
+              ))}
             </div>
           ))}
         </div>

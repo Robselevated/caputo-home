@@ -15,7 +15,7 @@ import { supabase } from '../../lib/supabase'
 import { createWrapper } from '../../test/queryWrapper'
 import { ToastProvider } from '../../components/ui/Toast'
 import { kitchenRoutes } from './routes'
-import { KITCHEN_LAST_KEY } from './locationTheme'
+import { KITCHEN_LAST_KEY } from './locations'
 import BottomNav from '../../components/BottomNav'
 
 const d = '2026-10-01T00:00:00Z'
@@ -48,7 +48,7 @@ describe('Kitchen', () => {
     renderAt('/pantry')
     expect(await screen.findByRole('tab', { name: 'Pantry' })).toHaveAttribute('aria-selected', 'true')
     const headings = await screen.findAllByRole('heading', { level: 2 })
-    expect(headings.map(h => h.textContent)).toEqual(['Pasta', 'Canned Goods'])
+    expect(headings.map(h => h.textContent.replace(/\d+$/, ''))).toEqual(['Pasta', 'Canned Goods'])
     expect(screen.queryByText('Milk')).not.toBeInTheDocument()
   })
 
@@ -72,12 +72,12 @@ describe('Kitchen', () => {
     await screen.findByText('Spaghetti')
     expect(screen.queryByText('Orzo')).not.toBeInTheDocument()
     expect(screen.queryByText('Out')).not.toBeInTheDocument()
-    expect(screen.getByText('Pantry, 2 items')).toBeInTheDocument()
+    expect(screen.getByText('2 items in the pantry')).toBeInTheDocument()
   })
 
   it('the edit sheet Delete hides the row behind an undo toast', async () => {
     renderAt('/kitchen/pantry')
-    fireEvent.click(await screen.findByRole('button', { name: 'More options for Black beans' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit Black beans' }))
     const dialog = await screen.findByRole('dialog', { name: 'Edit item' })
     await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' })) })
     expect(screen.queryByText('Black beans')).not.toBeInTheDocument()
@@ -85,12 +85,12 @@ describe('Kitchen', () => {
     expect(supabase.callsFor('inventory_items', 'delete')).toHaveLength(0)
   })
 
-  it('search narrows the rows', async () => {
+  it('search looks through the whole kitchen', async () => {
     renderAt('/kitchen/pantry')
     await screen.findByText('Spaghetti')
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Search pantry' }), { target: { value: 'bean' } })
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search the whole kitchen' }), { target: { value: 'mil' } })
     expect(screen.queryByText('Spaghetti')).not.toBeInTheDocument()
-    expect(screen.getByText('Black beans')).toBeInTheDocument()
+    expect(screen.getByText('Milk')).toBeInTheDocument()
   })
 
   it('the add button opens a sheet for this location', async () => {
@@ -98,18 +98,18 @@ describe('Kitchen', () => {
     await screen.findByText('Spaghetti')
     fireEvent.click(screen.getByRole('button', { name: 'Add a pantry item' }))
     const dialog = await screen.findByRole('dialog', { name: 'Add to Pantry' })
-    expect(within(dialog).getByLabelText('Category')).toBeInTheDocument()
+    expect(within(dialog).getByRole('group', { name: 'Category' })).toBeInTheDocument()
   })
 
   it('the edit sheet opens prefilled with the item\'s category, quantity and unit', async () => {
     renderAt('/kitchen/pantry')
     await screen.findByText('Black beans')
-    fireEvent.click(screen.getByRole('button', { name: 'More options for Black beans' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Black beans' }))
     const dialog = await screen.findByRole('dialog', { name: 'Edit item' })
     expect(within(dialog).getByLabelText('Name')).toHaveValue('Black beans')
-    expect(within(dialog).getByLabelText('Category')).toHaveValue('Canned Goods')
+    expect(within(dialog).getByRole('button', { name: 'Canned Goods' })).toHaveAttribute('aria-pressed', 'true')
     expect(within(dialog).getByLabelText('Quantity')).toHaveValue(3)
-    expect(within(dialog).getByLabelText('Unit')).toHaveValue('cans')
+    expect(within(dialog).getByRole('button', { name: 'cans' })).toHaveAttribute('aria-pressed', 'true')
   })
 
   it('the add sheet keeps its button disabled until name and category are set, then adds through the merge call', async () => {
@@ -121,7 +121,7 @@ describe('Kitchen', () => {
     expect(submit).toBeDisabled()
     fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Rice' } })
     expect(submit).toBeDisabled()
-    fireEvent.change(within(dialog).getByLabelText('Category'), { target: { value: 'Dry Goods' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Dry Goods' }))
     expect(submit).toBeEnabled()
     await act(async () => { fireEvent.click(submit) })
     const call = supabase.callsFor('rpc', 'merge_inventory_item')[0]
@@ -135,39 +135,57 @@ describe('Kitchen', () => {
     const add = await screen.findByRole('dialog', { name: 'Add to Pantry' })
     expect(document.activeElement).toBe(within(add).getByLabelText('Name'))
     fireEvent.keyDown(document, { key: 'Escape' })
-    fireEvent.click(screen.getByRole('button', { name: 'More options for Black beans' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Black beans' }))
     const edit = await screen.findByRole('dialog', { name: 'Edit item' })
     expect(document.activeElement).not.toBe(within(edit).getByLabelText('Name'))
   })
 
-  it('stepper taps write the new quantity; reaching zero removes the row with Undo and Add to list', async () => {
-    supabase.setResult('grocery_items', 'select', { data: [], error: null })
-    supabase.setResult('grocery_items', 'insert', { data: [], error: null })
-    const { unmount } = renderAt('/kitchen/pantry')
+  const useUpMilk = async () => {
+    const view = renderAt('/kitchen/fridge')
+    await screen.findByText('Milk')
+    fireEvent.click(screen.getByRole('button', { name: 'Fewer Milk' }))
+    return { ...view, dialog: await screen.findByRole('dialog', { name: 'Used it up?' }) }
+  }
+
+  it('stepper taps write the new quantity', async () => {
+    renderAt('/kitchen/pantry')
     await screen.findByText('Spaghetti')
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Fewer Spaghetti' })) })
     expect(supabase.callsFor('inventory_items', 'update')[0].chain[0][1]).toMatchObject({ qty: 1 })
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Fewer Spaghetti' })) })
-    expect(supabase.callsFor('inventory_items', 'update')).toHaveLength(1)
-    expect(screen.queryByText('Spaghetti')).not.toBeInTheDocument()
-    const toastEl = screen.getByText('Spaghetti is out, removed from Pantry').closest('[role="status"]')
-    expect(within(toastEl).getByRole('button', { name: 'Undo' })).toBeInTheDocument()
-    await act(async () => { fireEvent.click(within(toastEl).getByRole('button', { name: 'Add to list' })) })
-    expect(await screen.findByText('Spaghetti added to the grocery list')).toBeInTheDocument()
+  })
+
+  it('taking the last one asks first; keeping it changes nothing', async () => {
+    const { dialog } = await useUpMilk()
+    expect(dialog).toHaveTextContent('That was the last of the Milk in the fridge.')
+    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'No, keep it' })) })
+    expect(screen.getByText('Milk')).toBeInTheDocument()
+    expect(supabase.callsFor('inventory_items', 'update')).toHaveLength(0)
+    expect(supabase.callsFor('inventory_items', 'delete')).toHaveLength(0)
+  })
+
+  it('used up and add to list buys it again, removes the row with Undo, and deletes on leaving', async () => {
+    supabase.setResult('grocery_items', 'select', { data: [], error: null })
+    supabase.setResult('grocery_items', 'insert', { data: [], error: null })
+    const { dialog, unmount } = await useUpMilk()
+    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Yes, add to grocery list' })) })
+    expect(screen.queryByText('Milk')).not.toBeInTheDocument()
+    expect(await screen.findByText('Milk added to the grocery list')).toBeInTheDocument()
+    expect(supabase.callsFor('grocery_items', 'insert')).toHaveLength(1)
+    expect(screen.getByText('Milk removed from Fridge')).toBeInTheDocument()
+    expect(supabase.callsFor('inventory_items', 'delete')).toHaveLength(0)
     await act(async () => { unmount() })
     await waitFor(() => expect(supabase.callsFor('inventory_items', 'delete')).toHaveLength(1))
   })
 
-  it('Undo on a row that reached zero brings it back without writing', async () => {
-    renderAt('/kitchen/fridge')
-    await screen.findByText('Milk')
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Fewer Milk' })) })
+  it('used up and just remove it can be undone without writing', async () => {
+    const { dialog } = await useUpMilk()
+    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Yes, just remove it' })) })
     expect(screen.queryByText('Milk')).not.toBeInTheDocument()
-    const toastEl = screen.getByText('Milk is out, removed from Fridge').closest('[role="status"]')
+    const toastEl = screen.getByText('Milk removed from Fridge').closest('[role="status"]')
     await act(async () => { fireEvent.click(within(toastEl).getByRole('button', { name: 'Undo' })) })
     expect(screen.getByText('Milk')).toBeInTheDocument()
-    expect(supabase.callsFor('inventory_items', 'update')).toHaveLength(0)
     expect(supabase.callsFor('inventory_items', 'delete')).toHaveLength(0)
+    expect(supabase.callsFor('grocery_items', 'insert')).toHaveLength(0)
   })
 
   it('a tile heading is a real heading that contains the disclosure button', async () => {

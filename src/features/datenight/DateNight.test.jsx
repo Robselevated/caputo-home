@@ -57,17 +57,29 @@ beforeEach(() => {
 })
 
 describe('DateNightPage', () => {
-  it('shows Up next with the food type and a Google Maps link, and Been there with the average', async () => {
+  it('shows Up next in order with the food type, and Been there with the average', async () => {
     renderAt('/date-night')
     expect(await screen.findByText('Clover')).toBeInTheDocument()
     expect(screen.getByText('Italian Restaurant')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Open Clover in Google Maps' })).toHaveAttribute('href', 'https://maps.google.com/?cid=1')
+    expect(screen.getByRole('button', { name: 'Open Clover' })).toHaveTextContent(/^1/)
     expect(screen.queryByText('Inland Pacific Kitchen')).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('tab', { name: 'Been there' }))
     expect(screen.getByText('Inland Pacific Kitchen')).toBeInTheDocument()
-    expect(screen.getByText('Restaurant · 9.1 / 10')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Open Inland Pacific Kitchen in Google Maps' }).getAttribute('href')).toContain('query_place_id=pz')
+    expect(screen.getByRole('button', { name: 'Open Inland Pacific Kitchen' })).toHaveTextContent(/^9\.1/)
+  })
+
+  it('Reorder shows arrows that move a place and save the new order', async () => {
+    supabase.setResult('restaurants', 'select', { data: [restaurants[0], { ...restaurants[0], id: 'b', place_id: 'pb', name: 'Osprey', sort_order: 1 }], error: null })
+    supabase.setResult('rpc', 'set_restaurant_sort_order', { data: null, error: null })
+    renderAt('/date-night')
+    await screen.findByText('Osprey')
+    expect(screen.queryByRole('button', { name: 'Move Clover down' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Reorder' }))
+    expect(screen.getByRole('button', { name: 'Move Clover up' })).toBeDisabled()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Move Clover down' })) })
+    expect(screen.getAllByRole('button', { name: /^Open / }).map(b => b.getAttribute('aria-label'))).toEqual(['Open Osprey', 'Open Clover'])
+    expect(supabase.callsFor('rpc', 'set_restaurant_sort_order')[0].args).toMatchObject({ p_ids: ['b', 'a'] })
   })
 
   it('searches Google and saves the picked place to the list', async () => {
@@ -113,7 +125,7 @@ describe('DateNightPage map', () => {
     renderAt('/date-night')
     const map = await screen.findByTestId('map')
     expect(map).toHaveAttribute('data-names', 'Clover')
-    expect(map).toHaveAttribute('data-color', '#EA4335')
+    expect(map).toHaveAttribute('data-color', '#5A5D40')
   })
 
   it('looks up a location once for a place saved before the map existed', async () => {
@@ -126,7 +138,7 @@ describe('DateNightPage map', () => {
     const changes = supabase.callsFor('restaurants', 'update')[0].chain.find(([m]) => m === 'update')[1]
     expect(changes).toEqual({ lat: 47.65, lng: -117.42 })
     fireEvent.click(screen.getByRole('tab', { name: 'Been there' }))
-    expect(await screen.findByTestId('map')).toHaveAttribute('data-color', '#5E6464')
+    expect(await screen.findByTestId('map')).toHaveAttribute('data-color', '#A08F6B')
   })
 })
 
@@ -141,6 +153,7 @@ describe('RestaurantDetailPage', () => {
     const buttons = screen.getAllByRole('button').concat(screen.getAllByRole('link')).map(el => el.textContent)
     expect(buttons).toContain("Let's go back")
     expect(screen.queryByText(/Back to list/)).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Google Maps' }).getAttribute('href')).toContain('query_place_id=pz')
   })
 
   it('shows the Google profile for the place, after our scores for Been there and first for Up next', async () => {
@@ -194,7 +207,7 @@ describe('RestaurantDetailPage', () => {
   it('We went moves a list place into Been there and shows the scores', async () => {
     renderAt('/date-night/a')
     fireEvent.click(await screen.findByRole('button', { name: /We went/ }))
-    expect(await screen.findByRole('heading', { name: 'Scores' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Our score' })).toBeInTheDocument()
     const changes = supabase.callsFor('restaurants', 'update')[0].chain.find(([m]) => m === 'update')[1]
     expect(changes.status).toBe('archived')
   })

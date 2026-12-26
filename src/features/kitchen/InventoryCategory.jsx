@@ -1,11 +1,12 @@
 import { useMemo } from 'react'
-import { Tile } from '../../components/ui/Tile'
+import { ChevronRight } from 'lucide-react'
+import { Card, Tag } from '../../components/ui/Card'
 import { InventoryItemRow } from './InventoryItemRow'
 
-// One category's tinted tile. Items with subcategories group under small
-// labels; the heading collapses the tile and is the drag activator for
+// One category's white card. Items with subcategories group under small
+// labels; the heading collapses the card and is the drag activator for
 // reordering categories.
-export function InventoryCategory({ category, items, theme, collapsed, onToggle, dragHandleProps, onQty, onOpen }) {
+export function InventoryCategory({ category, items, showLocation, collapsed, onToggle, dragHandleProps, onQty, onOpen }) {
   const groups = useMemo(() => {
     if (!items.some(i => i.subcategory)) return null
     const map = new Map()
@@ -17,20 +18,31 @@ export function InventoryCategory({ category, items, theme, collapsed, onToggle,
     return [...map.entries()]
   }, [items])
 
-  const row = (item) => <InventoryItemRow key={item.id} item={item} theme={theme} onQty={onQty} onOpen={onOpen} />
+  const row = (item) => <InventoryItemRow key={item.id} item={item} showLocation={showLocation} onQty={onQty} onOpen={onOpen} />
 
   return (
-    <Tile tileClass={theme.tile} inkClass={theme.ink} heading={category} count={items.length} collapsed={collapsed} onToggle={onToggle} headingProps={dragHandleProps}>
-      <div className="flex flex-col gap-1.5">
-        {groups
-          ? groups.map(([sub, rows]) => (
-              <div key={sub} className="flex flex-col gap-1.5">
-                <p className={`px-1.5 pt-1 text-[12px] font-semibold ${theme.ink}`}>{sub}</p>
-                {rows.map(row)}
-              </div>
-            ))
-          : items.map(row)}
-      </div>
-    </Tile>
+    <Card as="section" className="py-1 pl-4 pr-1.5">
+      <h2 className="font-heading text-[19px] font-bold leading-tight tracking-[-0.02em] text-olive-dark">
+        <button
+          type="button"
+          aria-expanded={!collapsed}
+          onClick={onToggle}
+          className="flex min-h-[52px] w-full items-center gap-2.5 pr-2.5 text-left touch-manipulation"
+          {...dragHandleProps}
+        >
+          <span className="min-w-0 flex-1 truncate">{category}</span>
+          <span className="flex font-body tracking-normal" aria-hidden="true"><Tag tone="butter">{items.length}</Tag></span>
+          <ChevronRight size={18} aria-hidden="true" className={`shrink-0 transition-transform ${collapsed ? '' : 'rotate-90'}`} />
+        </button>
+      </h2>
+      {!collapsed && (groups
+        ? groups.map(([sub, rows]) => (
+            <div key={sub}>
+              <p className="border-t border-hairline pb-0.5 pt-2.5 text-[13px] font-semibold text-ink-2 [&+div]:border-t-0">{sub}</p>
+              {rows.map(row)}
+            </div>
+          ))
+        : items.map(row))}
+    </Card>
   )
 }

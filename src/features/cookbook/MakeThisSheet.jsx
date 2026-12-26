@@ -1,13 +1,11 @@
 import { useState } from 'react'
-import { ShoppingCart } from 'lucide-react'
+import { CookingPot, ShoppingCart } from 'lucide-react'
 import { Sheet } from '../../components/ui/Sheet'
 import { Button } from '../../components/ui/Button'
 import { CheckCircle } from '../../components/ui/CheckCircle'
-import { Tile } from '../../components/ui/Tile'
+import { SectionTitle } from '../../components/ui/Card'
 import { toast } from '../../components/ui/Toast'
 import { errorText, ingredientDetail, plural } from './recipeFormat'
-
-const GROCERY = { ring: 'border-accent-grocery', fill: 'bg-accent-grocery' }
 
 const LOCATION_HINT = {
   pantry: 'In the pantry',
@@ -33,39 +31,28 @@ const rowKey = (row, i) => row.id ?? `row-${i}`
 
 function IngredientRow({ row, checked, onToggle }) {
   const amount = ingredientDetail(row)
-  const hint = row.have ? LOCATION_HINT[row.inventoryItem?.location] || 'In the kitchen' : null
   return (
-    <div className={`flex items-center gap-2.5 rounded-row py-2 pl-3 pr-3 ${checked ? 'bg-surface' : 'bg-surface/55'}`}>
-      <CheckCircle
-        checked={checked}
-        label={`Add ${row.name} to grocery list`}
-        ringClass={GROCERY.ring}
-        fillClass={GROCERY.fill}
-        onClick={onToggle}
-      />
-      <div className="flex min-w-0 flex-1 flex-col gap-px">
-        <span className={`truncate text-base font-semibold ${checked ? 'text-ink' : 'text-ink-2'}`}>{row.name}</span>
-        {amount && <span className="truncate text-[13px] text-ink-2">{amount}</span>}
-        {hint && <span className="truncate text-[13px] font-semibold text-store-pilgrims-ink">{hint}</span>}
+    <div className="flex min-h-[58px] items-center gap-1 border-t border-hairline">
+      <CheckCircle checked={checked} label={`Add ${row.name} to grocery list`} className="-ml-2.5" onClick={onToggle} />
+      <div className="min-w-0 flex-1 py-2">
+        <p className="font-semibold">
+          <span>{row.name}</span>{amount && <span className="font-normal text-ink-2">, {amount}</span>}
+        </p>
+        <p className={`text-sm ${row.have ? 'text-good' : 'text-danger-ink'}`}>
+          {row.have ? LOCATION_HINT[row.inventoryItem?.location] || 'In the kitchen' : 'Not in the kitchen'}
+        </p>
       </div>
     </div>
   )
 }
 
-function Rows({ items, detail = ingredientDetail }) {
-  return (
-    <div className="flex flex-col gap-1.5">
-      {items.map((item, i) => {
-        const d = detail(item)
-        return (
-          <div key={item.id ?? i} className="flex flex-col gap-px rounded-row bg-surface py-2 pl-3 pr-3">
-            <span className="truncate text-base font-semibold text-ink">{item.name}</span>
-            {d && <span className={`truncate text-[13px] ${item.newQty === 0 ? 'font-semibold text-danger-ink' : 'text-ink-2'}`}>{d}</span>}
-          </div>
-        )
-      })}
+function Rows({ items, detail }) {
+  return items.map((item, i) => (
+    <div key={item.id ?? i} className="border-t border-hairline py-2.5">
+      <p className="font-semibold">{item.name}</p>
+      <p className={`text-sm ${item.newQty === 0 ? 'font-semibold text-danger-ink' : 'text-ink-2'}`}>{detail(item)}</p>
     </div>
-  )
+  ))
 }
 
 // Why "I made this" left a row alone, from the consume result's reason codes.
@@ -78,22 +65,15 @@ function skipText(item) {
 function UpdateSummary({ result }) {
   const unit = (item) => item.inventoryItem?.unit || ''
   return (
-    <Tile tileClass="bg-control" inkClass="text-ink" heading={result.failed?.length ? 'Kitchen partly updated' : 'Inventory updated'} count={result.decremented.length}>
-      <div className="flex flex-col gap-1.5">
-        {result.failed?.length > 0 && (
-          <Rows items={result.failed} detail={() => 'Did not save, still at the old amount'} />
-        )}
-        {result.decremented.length > 0 && (
-          <Rows items={result.decremented} detail={(it) => (it.newQty === 0 ? `${it.oldQty} to 0 ${unit(it)}, now out` : `${it.oldQty} to ${it.newQty} ${unit(it)}`)} />
-        )}
-        {result.nowOut.length > 0 && (
-          <p className="rounded-row bg-danger-tile px-3 py-2 text-[13px] font-semibold text-danger-ink">Now out: {result.nowOut.map(i => i.name).join(', ')}</p>
-        )}
-        {result.skipped.length > 0 && (
-          <Rows items={result.skipped} detail={skipText} />
-        )}
-      </div>
-    </Tile>
+    <section>
+      <SectionTitle className="mb-2">{result.failed?.length ? 'Kitchen partly updated' : 'Kitchen updated'}</SectionTitle>
+      {result.failed?.length > 0 && <Rows items={result.failed} detail={() => 'Did not save, still at the old amount'} />}
+      <Rows items={result.decremented} detail={(it) => (it.newQty === 0 ? `${it.oldQty} to 0 ${unit(it)}, now out` : `${it.oldQty} to ${it.newQty} ${unit(it)}`)} />
+      <Rows items={result.skipped} detail={skipText} />
+      {result.nowOut.length > 0 && (
+        <p className="mt-2 rounded-row bg-danger-tile px-3.5 py-3 text-[15px] font-semibold text-danger-ink">Now out: {result.nowOut.map(i => i.name).join(', ')}</p>
+      )}
+    </section>
   )
 }
 
@@ -150,8 +130,8 @@ function MakeThisBody({ recipe, match, onClose, actions, userId, householdId }) 
     <div className="flex flex-col gap-4 pb-2">
       {!result && (
         <>
-          <p className="text-[13px] text-ink-2">Checked items go on the grocery list. Uncheck what you already have.</p>
-          <div className="flex flex-col gap-1.5">
+          <p className="text-[15px] text-ink-2">Checked items go on the grocery list. Uncheck what you already have.</p>
+          <div>
             {rows.map((row, i) => {
               const key = rowKey(row, i)
               return <IngredientRow key={key} row={row} checked={selected.has(key)} onToggle={() => toggle(key)} />
@@ -162,18 +142,18 @@ function MakeThisBody({ recipe, match, onClose, actions, userId, householdId }) 
 
       {result && <UpdateSummary result={result} />}
 
-      <div className="flex flex-col gap-2">
+      <div className="sticky -bottom-3 -mx-5 -mb-5 flex flex-col gap-2 bg-ground px-5 pb-3 pt-3">
         {!result && (
-          <Button className="bg-accent-grocery" onClick={addChecked} disabled={busy || selected.size === 0}>
-            <ShoppingCart size={18} aria-hidden="true" />Add {selected.size} to grocery list
+          <Button onClick={addChecked} disabled={busy || selected.size === 0}>
+            <ShoppingCart size={19} aria-hidden="true" />Add {selected.size} to grocery list
           </Button>
         )}
         {!result && match.inInventory.length > 0 && (
-          <Button variant="secondary" onClick={makeIt} disabled={busy}>{busy ? 'Updating the kitchen' : 'I made this'}</Button>
+          <Button variant="secondary" onClick={makeIt} disabled={busy}><CookingPot size={19} aria-hidden="true" />{busy ? 'Updating the kitchen' : 'I made this'}</Button>
         )}
         {result && result.nowOut.length > 0 && (
-          <Button className="bg-accent-grocery" onClick={addDepleted} disabled={busy}>
-            <ShoppingCart size={18} aria-hidden="true" />Add {result.nowOut.length} depleted to grocery list
+          <Button onClick={addDepleted} disabled={busy}>
+            <ShoppingCart size={19} aria-hidden="true" />Add {result.nowOut.length} to grocery list
           </Button>
         )}
         {result && <Button variant="secondary" onClick={onClose}>Done</Button>}

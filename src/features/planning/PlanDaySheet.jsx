@@ -1,42 +1,31 @@
 import { BookOpen, ShoppingCart, Undo2, Trash2, Plus } from 'lucide-react'
 import { Sheet } from '../../components/ui/Sheet'
 import { Button } from '../../components/ui/Button'
+import { RecipePhoto } from '../../components/RecipePhoto'
+import { dayTitle } from '../../lib/week'
 import { resolveSection } from '../../lib/mealSections'
-import { cookName } from './WeekPlan'
-import { Photo } from '../../components/ui/Photo'
+import { cookName } from './cooks'
 
-export const dayTitle = (date) => date.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })
-
-function ChoosePick({ waiting, onSchedule, onSomethingElse }) {
+function ChoosePick({ waiting, photoOf, onSchedule, onSomethingElse }) {
   const groups = [...waiting.entries()].filter(([, list]) => list.length > 0)
   return (
     <div className="flex flex-col gap-4 pb-2">
       {groups.length === 0 ? (
-        <p className="text-[15px] text-ink-2">No picks waiting. Add one below, from the cookbook or as a quick idea.</p>
+        <p className="text-ink-2">No picks waiting. Choose something from the cookbook or add a quick idea.</p>
       ) : (
         groups.map(([section, list]) => (
-          <div key={section} className="flex flex-col gap-1.5">
-            <h3 className="px-1 text-[13px] font-semibold text-ink-2">{section}</h3>
-            <ul className="flex flex-col gap-1.5">
+          <div key={section}>
+            <h3 className="mb-1.5 font-body text-sm font-semibold tracking-normal text-ink-2">{section}</h3>
+            <ul>
               {list.map(pick => (
-                <li key={pick.id}>
-                  <button
-                    type="button"
-                    aria-label={`Plan ${pick.name}`}
-                    onClick={() => onSchedule(pick)}
-                    className="flex w-full items-center gap-3 rounded-row bg-control py-2 pl-3 pr-2 text-left active:opacity-80"
-                  >
-                    {pick.image_url ? (
-                      <Photo src={pick.image_url} size={120} alt="" className="h-10 w-10 shrink-0 rounded-sm2 object-cover" />
-                    ) : (
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-sm2 bg-track">
-                        <BookOpen size={18} aria-hidden="true" className="text-ink-3" />
-                      </span>
-                    )}
-                    <span className="min-w-0 flex-1 truncate text-base font-semibold text-ink">{pick.name}</span>
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-planning text-white">
-                      <Plus size={20} strokeWidth={2.2} aria-hidden="true" />
+                <li key={pick.id} className="border-t border-hairline">
+                  <button type="button" aria-label={`Plan ${pick.name}`} onClick={() => onSchedule(pick)} className="flex min-h-[66px] w-full items-center gap-3.5 text-left">
+                    <RecipePhoto src={photoOf(pick)} size={160} className="h-[50px] w-[50px] rounded-sm2" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-semibold">{pick.name}</span>
+                      {pick.notes && <span className="block truncate text-sm text-ink-2">{pick.notes}</span>}
                     </span>
+                    <Plus size={20} aria-hidden="true" />
                   </button>
                 </li>
               ))}
@@ -49,48 +38,43 @@ function ChoosePick({ waiting, onSchedule, onSomethingElse }) {
   )
 }
 
-function PlannedMeal({ pick, busy, onOpenRecipe, onShop, onUnschedule, onRemove }) {
-  const hasRecipe = !!pick.recipe_id
+function ActionRow({ icon: Icon, danger = false, children, ...rest }) {
+  return (
+    <button type="button" className={`flex min-h-[56px] w-full items-center gap-3.5 border-t border-hairline text-left font-semibold disabled:opacity-40 ${danger ? 'text-danger-ink' : ''}`} {...rest}>
+      <Icon size={20} aria-hidden="true" />{children}
+    </button>
+  )
+}
+
+function PlannedMeal({ pick, photo, busy, onOpenRecipe, onShop, onUnschedule, onRemove }) {
   return (
     <div className="flex flex-col gap-4 pb-2">
-      <div className="flex items-center gap-3">
-        <Photo src={pick.image_url} size={168} alt="" className="h-14 w-14 shrink-0 rounded-sm2 object-cover" />
-        <div className="flex min-w-0 flex-col gap-px">
-          <p className="truncate text-lg font-bold text-ink">{pick.name}</p>
-          <p className="text-[14px] text-ink-2">{cookName(pick)} is cooking</p>
+      <div className="flex items-center gap-3.5">
+        <RecipePhoto src={photo} size={200} className="h-[72px] w-[72px] rounded-[20px]" />
+        <div className="min-w-0 flex-1">
+          <p className="font-heading text-xl font-bold leading-[1.15] tracking-[-0.02em]">{pick.name}</p>
+          <p className="mt-[3px] text-sm text-ink-2">{cookName(pick)} is cooking</p>
         </div>
       </div>
-      <div className="flex flex-col gap-2">
-        {hasRecipe && (
-          <Button variant="secondary" onClick={() => onOpenRecipe(pick)}>
-            <BookOpen size={18} aria-hidden="true" />Open recipe
-          </Button>
-        )}
-        {hasRecipe && (
-          <Button variant="secondary" disabled={busy} onClick={() => onShop(pick)}>
-            <ShoppingCart size={18} aria-hidden="true" />{busy ? 'Checking the kitchen' : 'Shop missing ingredients'}
-          </Button>
-        )}
-        <Button variant="secondary" onClick={() => onUnschedule(pick)}>
-          <Undo2 size={18} aria-hidden="true" />Back to {resolveSection(pick.section)}
-        </Button>
-        <Button variant="danger" onClick={() => onRemove(pick)}>
-          <Trash2 size={18} aria-hidden="true" />Remove from the plan
-        </Button>
+      <div>
+        {pick.recipe_id && <ActionRow icon={BookOpen} onClick={() => onOpenRecipe(pick)}>Open recipe</ActionRow>}
+        {pick.recipe_id && <ActionRow icon={ShoppingCart} disabled={busy} onClick={() => onShop(pick)}>{busy ? 'Checking the kitchen' : 'Shop missing ingredients'}</ActionRow>}
+        <ActionRow icon={Undo2} onClick={() => onUnschedule(pick)}>Back to {resolveSection(pick.section)}</ActionRow>
+        <ActionRow icon={Trash2} danger onClick={() => onRemove(pick)}>Remove from the plan</ActionRow>
       </div>
     </div>
   )
 }
 
-// One calendar day: choose a waiting pick for an empty day, or act on the
-// meal already there.
-export function PlanDaySheet({ day, pick, waiting, busy, onClose, onSchedule, onSomethingElse, onOpenRecipe, onShop, onUnschedule, onRemove }) {
+// One night: choose a waiting pick for an open one, or act on the meal
+// already there.
+export function PlanDaySheet({ night, pick, waiting, photoOf, busy, onClose, onSchedule, onSomethingElse, onOpenRecipe, onShop, onUnschedule, onRemove }) {
   return (
-    <Sheet open={!!day} onClose={onClose} title={day ? dayTitle(day.date) : ''}>
-      {day && (pick ? (
-        <PlannedMeal pick={pick} busy={busy} onOpenRecipe={onOpenRecipe} onShop={onShop} onUnschedule={onUnschedule} onRemove={onRemove} />
+    <Sheet open={!!night} onClose={onClose} title={night ? dayTitle(night.date) : ''}>
+      {night && (pick ? (
+        <PlannedMeal pick={pick} photo={photoOf(pick)} busy={busy} onOpenRecipe={onOpenRecipe} onShop={onShop} onUnschedule={onUnschedule} onRemove={onRemove} />
       ) : (
-        <ChoosePick waiting={waiting} onSchedule={onSchedule} onSomethingElse={onSomethingElse} />
+        <ChoosePick waiting={waiting} photoOf={photoOf} onSchedule={onSchedule} onSomethingElse={onSomethingElse} />
       ))}
     </Sheet>
   )

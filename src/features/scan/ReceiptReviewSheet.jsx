@@ -2,32 +2,29 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Sheet } from '../../components/ui/Sheet'
 import { Button } from '../../components/ui/Button'
-import { Tile } from '../../components/ui/Tile'
+import { Card, SectionTitle } from '../../components/ui/Card'
+import { PillGroup } from '../../components/ui/Pill'
 import { CheckCircle } from '../../components/ui/CheckCircle'
-import { Field, Select } from '../../components/ui/Field'
+import { FieldGroup } from '../../components/ui/Field'
 import { supabase } from '../../lib/supabase'
 import { queryClient } from '../../lib/queryClient'
 import { keys, STALE } from '../../queries/keys'
 import { fetchGroceryWithPending } from '../../queries/pending'
-import { LOCATIONS, LOCATION_LABELS, locationTheme } from '../kitchen/locationTheme'
+import { LOCATIONS, LOCATION_LABELS, inPlace } from '../kitchen/locations'
 import { ScanItemRow } from './ScanItemRow'
 import { prepareItems, toConfirmed, withLocation } from './scanItems'
 
 const EMPTY = []
-// The removals tile speaks in the grocery list's colors.
-const GROCERY = { tile: 'bg-store-pilgrims-tile', ink: 'text-store-pilgrims-ink', ring: 'border-accent-grocery', fill: 'bg-accent-grocery' }
 const norm = (name) => name.trim().toLowerCase()
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
 const locationOptions = (current) => [...new Set([...LOCATIONS, current])]
 
 function ListRow({ item, off, onToggle }) {
   return (
-    <div className={`flex items-center gap-2.5 rounded-row py-2 pl-3 pr-3 ${off ? 'bg-surface' : 'bg-surface/55'}`}>
-      <CheckCircle checked={off} label={`Take ${item.name} off the list`} ringClass={GROCERY.ring} fillClass={GROCERY.fill} onClick={onToggle} />
-      <div className="flex min-w-0 flex-1 flex-col gap-px py-1">
-        <span className={`w-full truncate text-base font-semibold ${off ? 'text-ink' : 'text-ink-2'}`}>{item.name}</span>
-        <span className="text-[13px] text-ink-2">{off ? 'Coming off the list' : 'Staying on the list'}</span>
-      </div>
+    <div className="flex min-h-[48px] items-center gap-1">
+      <CheckCircle checked={off} label={`Take ${item.name} off the list`} className="-ml-2.5" onClick={onToggle} />
+      <span className="min-w-0 flex-1 truncate font-semibold">{item.name}</span>
+      <span className="shrink-0 text-sm text-ink-2">{off ? 'Coming off' : 'Staying on'}</span>
     </div>
   )
 }
@@ -60,7 +57,6 @@ export default function ReceiptReview({ items, onConfirm, onCancel, householdId 
   const included = rows.filter(r => r.included)
   const wanted = new Set(included.map(r => norm(r.name)))
   const matches = grocery.filter(g => wanted.has(norm(g.name)))
-  const removing = matches.filter(g => !kept.has(g.id))
   const groups = [...new Set([...LOCATIONS, ...rows.map(r => r.location)])]
     .map(loc => [loc, rows.filter(r => r.location === loc)])
     .filter(([, locRows]) => locRows.length > 0)
@@ -124,59 +120,53 @@ export default function ReceiptReview({ items, onConfirm, onCancel, householdId 
       footer={
         <div className="flex gap-2">
           <Button variant="secondary" onClick={onCancel} disabled={saving}>Discard</Button>
-          <Button className="flex-1 bg-accent-grocery" onClick={confirm} disabled={saving || included.length === 0}>
+          <Button className="flex-1" onClick={confirm} disabled={saving || included.length === 0}>
             {saving ? `Adding ${included.length}` : `Add ${included.length} to the kitchen`}
           </Button>
         </div>
       }
     >
-      <p className="pb-3 text-sm text-ink-2">Tap a name to fix it or move it. Anything you bought comes off the list.</p>
+      <p className="pb-4 text-[15px] text-ink-2">Tap a name to fix it or move it. Anything you bought comes off the list.</p>
       {failedNames.length > 0 && (
-        <p role="alert" className="mb-3 rounded-row bg-danger-tile px-3 py-2 text-sm font-semibold text-danger-ink">
+        <p role="alert" className="mb-3 rounded-row bg-danger-tile px-4 py-3 text-sm font-semibold text-danger-ink">
           Couldn't add {failedNames.join(', ')}. They're still on the list. Tap Add to try again.
         </p>
       )}
       <div className="flex flex-col gap-4">
-        <Tile tileClass="bg-control" inkClass="text-ink" heading="Adding to the kitchen" count={included.length}>
-          <div className="flex flex-col gap-1.5">
-            {groups.map(([loc, locRows]) => {
-              const theme = locationTheme(loc)
-              return (
-                <div key={loc} className="flex flex-col gap-1.5">
-                  <p className={`px-1.5 pt-1 text-[12px] font-semibold ${theme.ink}`}>{LOCATION_LABELS[loc] || loc}</p>
+        <section>
+          <SectionTitle className="mb-2.5">Adding to the kitchen</SectionTitle>
+          <div className="flex flex-col gap-3">
+            {groups.map(([loc, locRows]) => (
+              <Card key={loc} className="pl-3.5 pr-1.5 pt-3">
+                <h3 className="text-sm font-semibold text-ink-2">Goes in {inPlace(loc)}</h3>
+                <div>
                   {locRows.map(row => (
                     <ScanItemRow
                       key={row._id}
                       item={row}
-                      theme={theme}
                       expanded={expandedId === row._id}
                       onToggle={() => patch(row._id, { included: !row.included })}
                       onExpand={() => setExpandedId(prev => (prev === row._id ? null : row._id))}
                       onChange={(changes) => patch(row._id, changes)}
                       leadingFields={
-                        <Field label="Location" htmlFor={`${row._id}-location`}>
-                          <Select id={`${row._id}-location`} value={row.location} onChange={(e) => patch(row._id, withLocation(row, e.target.value))}>
-                            {locationOptions(row.location).map(l => <option key={l} value={l}>{LOCATION_LABELS[l] || l}</option>)}
-                          </Select>
-                        </Field>
+                        <FieldGroup label="Goes in the">
+                          <PillGroup options={locationOptions(row.location)} value={row.location} labelOf={(l) => LOCATION_LABELS[l] || l} onChange={(l) => patch(row._id, withLocation(row, l))} />
+                        </FieldGroup>
                       }
                     />
                   ))}
                 </div>
-              )
-            })}
+              </Card>
+            ))}
           </div>
-        </Tile>
+        </section>
 
-        <Tile tileClass={GROCERY.tile} inkClass={GROCERY.ink} heading="Taking off the list" count={removing.length}>
-          <div className="flex flex-col gap-1.5">
-            {matches.length === 0 ? (
-              <p className="rounded-row bg-surface/60 px-3 py-3 text-[13px] text-ink-2">Nothing on the list matches these items.</p>
-            ) : (
-              matches.map(g => <ListRow key={g.id} item={g} off={!kept.has(g.id)} onToggle={() => toggleKept(g.id)} />)
-            )}
-          </div>
-        </Tile>
+        <section className="rounded-tile bg-sage px-4 pb-2 pt-3.5">
+          <SectionTitle className="mb-1">Coming off the grocery list</SectionTitle>
+          {matches.length === 0
+            ? <p className="pb-2 pt-1 text-sm text-ink">Nothing on the list matches these items.</p>
+            : matches.map(g => <ListRow key={g.id} item={g} off={!kept.has(g.id)} onToggle={() => toggleKept(g.id)} />)}
+        </section>
       </div>
     </Sheet>
   )

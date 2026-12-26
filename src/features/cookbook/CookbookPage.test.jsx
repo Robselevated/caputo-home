@@ -50,24 +50,35 @@ describe('CookbookPage', () => {
     expect(within(allRecipes()).getByText('Tacos')).toBeInTheDocument()
     expect(within(allRecipes()).getByText('Soup')).toBeInTheDocument()
     expect(await screen.findByText(/2 recipes/)).toBeInTheDocument()
-    expect(within(allRecipes()).getByText('25 min, 4 servings')).toBeInTheDocument()
+    expect(within(allRecipes()).getByText('25 min')).toBeInTheDocument()
   })
 
   it('shows ingredient coverage as a pill on each card', async () => {
     renderPage()
     expect(await within(allRecipes()).findByText('Have it all')).toBeInTheDocument()
-    expect(within(allRecipes()).getByText('1 to buy')).toBeInTheDocument()
+    expect(within(allRecipes()).getByText('Need 1')).toBeInTheDocument()
   })
 
-  it('All shows the grid with no swipe rows; search narrows it', async () => {
+  it('All shows what is ready to cook above the grid; search narrows it', async () => {
     renderPage()
     await within(allRecipes()).findByText('Tacos')
     expect(screen.getByRole('button', { name: 'All', pressed: true })).toBeInTheDocument()
-    expect(screen.getAllByText('Tacos')).toHaveLength(1)
+    const ready = await screen.findByRole('region', { name: 'Ready to cook now' })
+    expect(within(ready).getByText('Tacos')).toBeInTheDocument()
+    expect(within(ready).queryByText('Soup')).not.toBeInTheDocument()
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search recipes' }), { target: { value: 'tac' } })
     const results = screen.getByRole('region', { name: 'Search results' })
     expect(within(results).getByText('Tacos')).toBeInTheDocument()
     expect(screen.queryByText('Soup')).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Ready to cook now' })).not.toBeInTheDocument()
+  })
+
+  it('search finds a recipe by one of its ingredients', async () => {
+    renderPage()
+    await within(allRecipes()).findByText('Need 1')
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search recipes' }), { target: { value: 'noodle' } })
+    expect(within(screen.getByRole('region', { name: 'Search results' })).getByText('Soup')).toBeInTheDocument()
+    expect(screen.queryByText('Tacos')).not.toBeInTheDocument()
   })
 
   it('the tab bar runs All, the collections, then the meal types, with counts', async () => {
@@ -85,7 +96,7 @@ describe('CookbookPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Quick 30 min 2' }))
     expect(screen.queryByRole('region', { name: 'All recipes' })).not.toBeInTheDocument()
     const row = screen.getByRole('region', { name: 'Quick, 30 min or less' })
-    expect(within(row).getAllByRole('heading', { level: 2 })[0]).toHaveTextContent('Quick, 30 min or less2')
+    expect(within(row).getAllByRole('heading', { level: 2 })[0]).toHaveTextContent('Quick, 30 min or less')
     expect(within(row).getByText('Tacos')).toBeInTheDocument()
     expect(within(row).getByText('Soup')).toBeInTheDocument()
     const grid = screen.getByRole('region', { name: 'Every Quick 30 min recipe' })

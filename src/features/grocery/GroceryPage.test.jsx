@@ -48,7 +48,8 @@ describe('GroceryPage', () => {
     const headings = await screen.findAllByRole('heading', { level: 2 })
     expect(headings.map(h => h.textContent)).toEqual(["Pilgrim's", 'Costco', 'Grocery Store'])
     expect(screen.getByText('Avocados')).toBeInTheDocument()
-    expect(screen.getByText('2 lbs, family pack')).toBeInTheDocument()
+    expect(screen.getByText('family pack')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Change amount of Chicken thighs, 2 lbs' })).toBeInTheDocument()
   })
 
   it('adds from the add bar on submit and clears the field', async () => {
@@ -89,6 +90,40 @@ describe('GroceryPage', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Check off Avocados' }))
     await act(async () => { vi.advanceTimersByTime(4000) })
     expect(supabase.callsFor('rpc', 'check_off_grocery_item')).toHaveLength(1)
+  })
+
+  it('Start shopping shows one store; checking there counts the cart and checks the item off for real', async () => {
+    supabase.setResult('rpc', 'check_off_grocery_item', { data: { status: 'ok' }, error: null })
+    renderPage()
+    await screen.findByText('Avocados')
+    fireEvent.click(screen.getByRole('button', { name: 'Start shopping' }))
+    const dialog = screen.getByRole('dialog', { name: "Shopping at Pilgrim's" })
+    expect(within(dialog).getAllByRole('checkbox')).toHaveLength(1)
+    expect(within(dialog).getByText('0 of 1 in the cart')).toBeInTheDocument()
+    vi.useFakeTimers()
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Avocados' }))
+    expect(within(dialog).getByText('1 of 1 in the cart')).toBeInTheDocument()
+    await act(async () => { vi.advanceTimersByTime(4000) })
+    expect(supabase.callsFor('rpc', 'check_off_grocery_item')).toHaveLength(1)
+    // Off the list, but still ticked here so the count keeps its total.
+    expect(within(dialog).getByRole('checkbox', { name: 'Avocados' })).toHaveAttribute('aria-checked', 'true')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Costco' }))
+    expect(screen.getByRole('dialog', { name: 'Shopping at Costco' })).toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Done shopping' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('unticking in the store within the undo window sends nothing', async () => {
+    renderPage()
+    await screen.findByText('Avocados')
+    fireEvent.click(screen.getByRole('button', { name: 'Start shopping' }))
+    const box = within(screen.getByRole('dialog')).getByRole('checkbox', { name: 'Avocados' })
+    vi.useFakeTimers()
+    fireEvent.click(box)
+    fireEvent.click(box)
+    await act(async () => { vi.advanceTimersByTime(4000) })
+    expect(box).toHaveAttribute('aria-checked', 'false')
+    expect(supabase.callsFor('rpc', 'check_off_grocery_item')).toHaveLength(0)
   })
 
   it('tapping a row name opens the edit sheet', async () => {

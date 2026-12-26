@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { Navigate, useParams } from 'react-router'
 import KitchenPage from '../features/kitchen/KitchenPage'
-import { isLocation, writeLastLocation } from '../features/kitchen/locationTheme'
+import { isLocation, writeLastLocation } from '../features/kitchen/locations'
 
 export default function Kitchen() {
   const { location } = useParams()

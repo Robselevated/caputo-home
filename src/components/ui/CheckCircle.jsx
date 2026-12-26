@@ -1,8 +1,16 @@
 import { Check } from 'lucide-react'
 
-// Round check control. `ringClass` is the store accent as a border class and
-// `fillClass` the same accent as a background class.
-export function CheckCircle({ checked, label, ringClass, fillClass, onClick }) {
+// The round tick on its own, for rows that are one big button.
+export function Tick({ checked, size = 26 }) {
+  return (
+    <span aria-hidden="true" style={{ width: size, height: size }} className={`flex shrink-0 items-center justify-center rounded-full border-2 border-olive text-white ${checked ? 'bg-olive' : ''}`}>
+      {checked && <Check size={size * 0.58} strokeWidth={3} />}
+    </span>
+  )
+}
+
+// Round check control with a finger-sized target.
+export function CheckCircle({ checked, label, onClick, className = '' }) {
   return (
     <button
       type="button"
@@ -10,11 +18,9 @@ export function CheckCircle({ checked, label, ringClass, fillClass, onClick }) {
       aria-checked={checked}
       aria-label={label}
       onClick={onClick}
-      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full -m-1 ${checked ? 'animate-check-off' : ''}`}
+      className={`flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-full ${checked ? 'animate-check-off' : ''} ${className}`}
     >
-      <span className={`flex h-[30px] w-[30px] items-center justify-center rounded-full border-2 ${ringClass} ${checked ? fillClass : 'bg-surface'}`}>
-        {checked && <Check size={18} strokeWidth={2.5} className="text-white" aria-hidden="true" />}
-      </span>
+      <Tick checked={checked} />
     </button>
   )
 }

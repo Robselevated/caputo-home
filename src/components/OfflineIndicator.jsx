@@ -4,13 +4,13 @@ export default function OfflineIndicator({ isOnline, pendingCount, syncing, onSy
   if (isOnline && pendingCount === 0) return null
   const changes = `${pendingCount} change${pendingCount !== 1 ? 's' : ''} to sync`
   return (
-    <div className="mx-5 mb-3 flex items-center justify-between gap-3 rounded-row bg-control px-4 py-2.5 text-sm font-medium text-ink-2">
-      <span className="flex items-center gap-2">
-        {isOnline ? <RefreshCw size={16} aria-hidden="true" /> : <CloudOff size={16} aria-hidden="true" />}
+    <div className="mx-5 mb-4 flex min-h-[60px] items-center justify-between gap-3 rounded-bar bg-butter py-2 pl-3.5 pr-2 text-sm font-semibold text-ink">
+      <span className="flex items-center gap-2.5">
+        {isOnline ? <RefreshCw size={20} aria-hidden="true" /> : <CloudOff size={20} aria-hidden="true" />}
         {isOnline ? changes : `Offline${pendingCount > 0 ? `, ${changes}` : ''}`}
       </span>
       {isOnline && pendingCount > 0 && (
-        <button type="button" onClick={onSync} disabled={syncing} className="h-10 rounded-full bg-ink px-3.5 text-[13px] font-semibold text-white disabled:opacity-50">
+        <button type="button" onClick={onSync} disabled={syncing} className="h-11 rounded-full bg-ink px-4 text-sm font-semibold text-white disabled:opacity-50">
           {syncing ? 'Syncing' : 'Sync now'}
         </button>
       )}

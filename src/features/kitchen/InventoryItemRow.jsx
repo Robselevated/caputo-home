@@ -1,25 +1,22 @@
-import { EllipsisVertical } from 'lucide-react'
 import { Stepper } from '../../components/ui/Stepper'
-import { IconButton } from '../../components/ui/IconButton'
+import { LOCATION_LABELS } from './locations'
 
-export function rowDetail(item) {
-  return [item.unit, item.notes].filter(Boolean).join(', ')
+export function rowDetail(item, showLocation = false) {
+  return [showLocation && LOCATION_LABELS[item.location], item.unit, item.notes].filter(Boolean).join(', ')
 }
 
-// One white row inside a category tile. Only stocked items get here: the
-// page removes a row when its stepper reaches zero. The name opens the edit sheet.
-export function InventoryItemRow({ item, theme, onQty, onOpen }) {
-  const detail = rowDetail(item)
+// One row inside a category card. Only stocked items get here. The name and the
+// count open the edit sheet; `showLocation` is for search results, which come
+// from the whole kitchen.
+export function InventoryItemRow({ item, showLocation, onQty, onOpen }) {
+  const detail = rowDetail(item, showLocation)
   return (
-    <div className="flex items-center gap-1.5 rounded-row bg-surface py-2 pl-3 pr-1">
-      <button type="button" aria-label={`Edit ${item.name}`} onClick={() => onOpen(item)} className="flex min-w-0 flex-1 flex-col items-start gap-px py-1 text-left">
-        <span className="w-full truncate text-base font-semibold text-ink">{item.name}</span>
-        {detail && <span className="w-full truncate text-[13px] text-ink-2">{detail}</span>}
+    <div className="flex min-h-[60px] items-center gap-2 border-t border-hairline">
+      <button type="button" aria-label={`Edit ${item.name}`} onClick={() => onOpen(item)} className="flex min-h-[46px] min-w-0 flex-1 flex-col items-start justify-center text-left">
+        <span className="w-full truncate font-semibold text-ink">{item.name}</span>
+        {detail && <span className="w-full truncate text-sm text-ink-2">{detail}</span>}
       </button>
-      <Stepper value={item.qty} name={item.name} plusClass={theme.accentBg} onMinus={() => onQty(item, -1)} onPlus={() => onQty(item, 1)} onValueTap={() => onOpen(item)} />
-      <IconButton label={`More options for ${item.name}`} onClick={() => onOpen(item)}>
-        <EllipsisVertical size={20} aria-hidden="true" />
-      </IconButton>
+      <Stepper value={item.qty} name={item.name} onMinus={() => onQty(item, -1)} onPlus={() => onQty(item, 1)} onValueTap={() => onOpen(item)} />
     </div>
   )
 }

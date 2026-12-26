@@ -37,14 +37,14 @@ describe('ReceiptReviewSheet', () => {
     supabase.setResult('grocery_items', 'delete', { data: null, error: null })
   })
 
-  it('shows the list items it will take off and the kitchen items it will add as two tiles', async () => {
+  it('shows the list items it will take off and the kitchen items it will add as two sections', async () => {
     renderSheet()
     screen.getByRole('dialog', { name: 'Found 2 items' })
     const adding = tile('Adding to the kitchen')
     expect(within(adding).getByText('Milk')).toBeInTheDocument()
     expect(within(adding).getByText('Rice')).toBeInTheDocument()
-    expect(within(adding).getByText(/Fridge/)).toBeInTheDocument()
-    const removing = await screen.findByRole('heading', { level: 2, name: 'Taking off the list' })
+    expect(within(adding).getByText('Goes in the fridge')).toBeInTheDocument()
+    const removing = await screen.findByRole('heading', { level: 2, name: 'Coming off the grocery list' })
     expect(await within(removing.closest('section')).findByText('milk')).toBeInTheDocument()
     expect(within(removing.closest('section')).queryByText('Bread')).not.toBeInTheDocument()
   })
@@ -76,7 +76,7 @@ describe('ReceiptReviewSheet', () => {
     const { onConfirm } = renderSheet()
     await screen.findByText('milk')
     fireEvent.click(screen.getByRole('button', { name: 'Edit Rice' }))
-    fireEvent.change(screen.getByLabelText('Location'), { target: { value: 'freezer' } })
+    fireEvent.click(within(screen.getByRole('group', { name: 'Goes in the' })).getByRole('button', { name: 'Freezer' }))
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Add 2 to the kitchen' })) })
     const locs = onConfirm.mock.calls.map(([, loc]) => loc).sort()
     expect(locs).toEqual(['freezer', 'fridge'])

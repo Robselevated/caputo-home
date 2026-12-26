@@ -12,10 +12,10 @@ import { errorText } from './recipeFormat'
 import { scanPhotos } from './recipeScan'
 
 const MODES = [
-  { value: 'url', label: 'Link', activeClass: 'text-accent-cookbook' },
-  { value: 'manual', label: 'Type it', activeClass: 'text-accent-cookbook' },
-  { value: 'scan', label: 'Photo', activeClass: 'text-accent-cookbook' },
-  { value: 'paste', label: 'Paste', activeClass: 'text-accent-cookbook' },
+  { value: 'url', label: 'Link' },
+  { value: 'manual', label: 'Type it' },
+  { value: 'scan', label: 'Photo' },
+  { value: 'paste', label: 'Paste' },
 ]
 
 function ImportUrlForm({ onImport }) {
@@ -38,8 +38,8 @@ function ImportUrlForm({ onImport }) {
       <Field label="Recipe link" htmlFor="import-url">
         <Input id="import-url" type="url" inputMode="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://" autoComplete="off" enterKeyHint="go" required />
       </Field>
-      <p className="text-[13px] text-ink-2">We read the page and pull out the ingredients and steps. You can fix anything afterwards.</p>
-      <Button type="submit" className="bg-accent-cookbook" disabled={!url.trim() || importing}>{importing ? 'Importing' : 'Import recipe'}</Button>
+      <p className="text-sm text-ink-2">We read the page and pull out the ingredients and steps. You can fix anything afterwards.</p>
+      <Button type="submit" disabled={!url.trim() || importing}>{importing ? 'Importing' : 'Import recipe'}</Button>
     </form>
   )
 }

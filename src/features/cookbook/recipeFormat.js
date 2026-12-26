@@ -38,18 +38,18 @@ export function ingredientDetail(ing) {
   return [amount, ing.notes].filter(Boolean).join(', ')
 }
 
-export function recipeMeta(recipe) {
-  const total = (Number(recipe.prep_time) || 0) + (Number(recipe.cook_time) || 0)
-  const parts = []
-  if (total) parts.push(`${total} min`)
-  if (recipe.servings) parts.push(`${recipe.servings} serving${Number(recipe.servings) === 1 ? '' : 's'}`)
-  return parts.join(', ')
+// "45 min", "1 hr 20", or '' when the recipe has no times.
+export function recipeTime(recipe) {
+  const total = (Number(recipe?.prep_time) || 0) + (Number(recipe?.cook_time) || 0)
+  if (!total) return ''
+  if (total < 60) return `${total} min`
+  return `${Math.floor(total / 60)} hr${total % 60 ? ` ${total % 60}` : ''}`
 }
 
 export function coverageLabel(cov) {
   if (!cov || !cov.total) return null
   const missing = cov.total - cov.matched
-  return missing === 0 ? 'Have it all' : `${missing} to buy`
+  return missing === 0 ? 'Have it all' : `Need ${missing}`
 }
 
 export function plural(n, word) {

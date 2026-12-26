@@ -1,9 +1,9 @@
+import { useState } from 'react'
 import { DndContext, closestCenter } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy, arrayMove, useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { restrictToVerticalAxis } from '@dnd-kit/modifiers'
 import { useListSensors, DRAG_INSTRUCTIONS } from '../../lib/dndSensors'
-import { Tile } from '../../components/ui/Tile'
 import { GroceryItemRow } from './GroceryItemRow'
 import { storeTheme, storeLabel } from './storeTheme'
 
@@ -23,6 +23,7 @@ function SortableRow({ item, ...rest }) {
 export function GroceryStoreGroup({ store, items, onCheck, onQty, onOpen, onReorder }) {
   const theme = storeTheme(store)
   const sensors = useListSensors()
+  const [stepping, setStepping] = useState(null)
   const unchecked = items.filter(i => !i.checked)
 
   const handleDragEnd = ({ active, over }) => {
@@ -34,16 +35,20 @@ export function GroceryStoreGroup({ store, items, onCheck, onQty, onOpen, onReor
   }
 
   return (
-    <Tile tileClass={theme.tile} inkClass={theme.ink} heading={storeLabel(store)} count={unchecked.length}>
+    <section className={`rounded-store p-1.5 ${theme.tile} ${theme.ink}`}>
+      <div className="flex items-center justify-between gap-3 px-3 pb-[11px] pt-2.5">
+        <h2 className="min-w-0 truncate font-heading text-[19px] font-bold leading-tight tracking-[-0.02em]">{storeLabel(store)}</h2>
+        <span className="shrink-0 text-sm font-semibold">{unchecked.length ? `${unchecked.length} left` : 'All done'}</span>
+      </div>
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd} modifiers={[restrictToVerticalAxis]} accessibility={{ screenReaderInstructions: DRAG_INSTRUCTIONS }}>
         <SortableContext items={unchecked.map(i => i.id)} strategy={verticalListSortingStrategy}>
-          <div className="flex flex-col gap-1.5">
+          <div className="rounded-[21px] bg-surface px-1">
             {items.map(item => (
-              <SortableRow key={item.id} item={item} theme={theme} onCheck={onCheck} onQty={onQty} onOpen={onOpen} />
+              <SortableRow key={item.id} item={item} stepping={stepping === item.id} onStep={setStepping} onCheck={onCheck} onQty={onQty} onOpen={onOpen} />
             ))}
           </div>
         </SortableContext>
       </DndContext>
-    </Tile>
+    </section>
   )
 }

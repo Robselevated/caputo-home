@@ -31,14 +31,14 @@ export function DishImageField({ value, onChange, householdId, pathPrefix, idPre
 
   return (
     <div className="flex flex-col gap-2">
-      <span className="text-[13px] font-semibold text-ink-2">Photo of the dish</span>
+      <span className="text-sm font-semibold text-ink-2">Photo of the dish</span>
       {value && !broken && (
-        <img src={value} alt="The finished dish" className="aspect-[16/9] w-full rounded-row bg-control object-cover" onError={() => setBroken(true)} />
+        <img src={value} alt="The finished dish" className="aspect-[16/9] w-full rounded-[20px] bg-control object-cover" onError={() => setBroken(true)} />
       )}
       <input ref={inputRef} type="file" accept="image/*" onChange={pick} className="hidden" tabIndex={-1} aria-hidden="true" />
       <div className="flex gap-2">
         <Button variant="secondary" className="flex-1" onClick={() => inputRef.current?.click()} disabled={uploading}>
-          <ImagePlus size={18} aria-hidden="true" />
+          <ImagePlus size={19} aria-hidden="true" />
           {uploading ? 'Uploading' : value ? 'Replace photo' : 'Upload a photo'}
         </Button>
         {value && <Button variant="danger" onClick={() => { onChange(''); setBroken(false) }}>Remove</Button>}

@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { Button } from '../../components/ui/Button'
-import { Field, Input } from '../../components/ui/Field'
+import { Field, FieldGroup, Input, Textarea } from '../../components/ui/Field'
+import { PageActionBar } from '../../components/PageActionBar'
 import { Pill } from '../../components/ui/Pill'
 import { toast } from '../../components/ui/Toast'
 import { DishImageField } from './DishImageField'
 import { IngredientsEditor } from './IngredientsEditor'
 import { ScanRecipeForm } from './ScanRecipeForm'
-import { Textarea } from './Textarea'
 import { applyParsed, draftToRecipe } from './recipeDraft'
 import { errorText } from './recipeFormat'
 import { MEAL_TYPES, mealTypeOf, withMealType } from './mealType'
@@ -16,8 +16,9 @@ const splitTags = (text) => (text ? text.split(',').map(t => t.trim()).filter(Bo
 // One form for "Type it" and "Edit recipe". Either uncontrolled (`initial`)
 // or controlled (`draft` + `onDraftChange`) so the add sheet can keep a
 // half-typed recipe across close and reopen. `scanner`, when given, adds a
-// "Fill from photos" block that merges a scan into the current draft.
-export function RecipeForm({ initial, draft: controlled, onDraftChange, submitLabel, onSubmit, householdId, imagePathPrefix, idPrefix, scanner, sourceImageUrls = [], footer }) {
+// "Fill from photos" block that merges a scan into the current draft. With
+// `onCancel` the buttons sit in a bar above the tabs, as on the edit page.
+export function RecipeForm({ initial, draft: controlled, onDraftChange, submitLabel, onSubmit, householdId, imagePathPrefix, idPrefix, scanner, sourceImageUrls = [], onCancel }) {
   const [inner, setInner] = useState(() => initial)
   const draft = controlled ?? inner
   const update = (fn) => (onDraftChange ? onDraftChange(fn) : setInner(fn))
@@ -42,11 +43,13 @@ export function RecipeForm({ initial, draft: controlled, onDraftChange, submitLa
   const sources = sourceImageUrls.length ? sourceImageUrls : (draft.sourceImageUrl ? [draft.sourceImageUrl] : [])
   const id = (suffix) => `${idPrefix}-${suffix}`
 
+  const save = <Button type="submit" className="flex-1" disabled={saving}>{saving ? 'Saving' : submitLabel}</Button>
+
   return (
-    <form onSubmit={submit} aria-label={submitLabel} className="flex flex-col gap-4 pb-2">
+    <form onSubmit={submit} aria-label={submitLabel} className="flex flex-col gap-[18px] pb-2">
       {sources.length > 0 && (
         <div className="flex flex-col gap-1.5">
-          <span className="text-[13px] font-semibold text-ink-2">Scanned from</span>
+          <span className="text-sm font-semibold text-ink-2">Scanned from</span>
           <div className="flex gap-2 overflow-x-auto no-scrollbar">
             {sources.map((src, i) => (
               <img key={src} src={src} alt={`Source photo ${i + 1}`} loading="lazy" className="h-20 w-20 shrink-0 rounded-sm2 bg-control object-cover" onError={(e) => { e.currentTarget.style.display = 'none' }} />
@@ -76,21 +79,19 @@ export function RecipeForm({ initial, draft: controlled, onDraftChange, submitLa
         </Field>
       </div>
 
-      <fieldset>
-        <legend className="mb-1.5 block text-[13px] font-semibold text-ink-2">Meal type</legend>
-        <div className="flex flex-wrap gap-1.5">
+      <FieldGroup label="Meal type">
+        <div className="flex flex-wrap gap-2">
           {MEAL_TYPES.map(t => (
             <Pill
               key={t.key}
               active={mealTypeOf({ name: draft.name, tags: splitTags(draft.tags) }) === t.key}
-              activeClass="bg-accent-cookbook text-white"
               onClick={() => update(d => ({ ...d, tags: withMealType(splitTags(d.tags), t.key).join(', ') }))}
             >
               {t.label}
             </Pill>
           ))}
         </div>
-      </fieldset>
+      </FieldGroup>
 
       <Field label="Tags" htmlFor={id('tags')}>
         <Input id={id('tags')} value={draft.tags} onChange={set('tags')} placeholder="Mexican, quick, chicken" autoComplete="off" />
@@ -99,8 +100,8 @@ export function RecipeForm({ initial, draft: controlled, onDraftChange, submitLa
       <IngredientsEditor ingredients={draft.ingredients} onChange={(rows) => update(d => ({ ...d, ingredients: rows }))} />
 
       {scanner && (
-        <section className="flex flex-col gap-2 rounded-row bg-control p-3">
-          <h2 className="font-heading text-[15px] font-bold text-ink">Fill from photos</h2>
+        <section className="flex flex-col gap-2 rounded-tile bg-control p-4">
+          <h2 className="font-heading text-[17px] font-bold text-olive-dark">Fill from photos</h2>
           <ScanRecipeForm
             scan={scanner}
             hint="Screenshots of the ingredients and steps fill in whatever is still empty on this page and add their ingredients to the list. Anything you typed stays."
@@ -109,17 +110,19 @@ export function RecipeForm({ initial, draft: controlled, onDraftChange, submitLa
         </section>
       )}
 
-      <Field label="Instructions" htmlFor={id('instructions')}>
+      <Field label="Steps" htmlFor={id('instructions')}>
         <Textarea id={id('instructions')} value={draft.instructions} onChange={set('instructions')} rows={5} placeholder="One step per line" />
       </Field>
       <Field label="Notes" htmlFor={id('notes')}>
         <Textarea id={id('notes')} value={draft.notes} onChange={set('notes')} rows={3} placeholder="Tweaks, swaps, what worked" />
       </Field>
 
-      <div className="mt-1 flex gap-2">
-        {footer}
-        <Button type="submit" className="flex-1 bg-accent-cookbook" disabled={saving}>{saving ? 'Saving' : submitLabel}</Button>
-      </div>
+      {onCancel ? (
+        <PageActionBar>
+          <Button variant="secondary" onClick={onCancel}>Cancel</Button>
+          {save}
+        </PageActionBar>
+      ) : save}
     </form>
   )
 }

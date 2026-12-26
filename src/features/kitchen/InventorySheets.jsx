@@ -1,10 +1,12 @@
 import { useState } from 'react'
-import { ShoppingCart } from 'lucide-react'
+import { ShoppingCart, Trash2 } from 'lucide-react'
 import { Sheet } from '../../components/ui/Sheet'
 import { Button } from '../../components/ui/Button'
-import { Field, Input, Select } from '../../components/ui/Field'
+import { Field, FieldGroup, Input, Select } from '../../components/ui/Field'
+import { PillGroup } from '../../components/ui/Pill'
+import { QuantityField } from '../../components/ui/QuantityField'
 import { TAXONOMY, DEFAULT_UNITS, UNITS } from '../../lib/constants'
-import { LOCATION_LABELS } from './locationTheme'
+import { LOCATION_LABELS, inPlace } from './locations'
 
 function unitOptions(location, current) {
   const set = new Set([...UNITS, ...Object.values(DEFAULT_UNITS[location] || {})])
@@ -14,7 +16,7 @@ function unitOptions(location, current) {
 
 // Shared form for adding and editing a kitchen item. Category drives the
 // subcategory list and the default unit, as the taxonomy says.
-function InventoryForm({ location, initial, submitLabel, accentBg, onSubmit, extra, autoFocusName = false }) {
+function InventoryForm({ location, initial, submitLabel, onSubmit, extra, autoFocusName = false }) {
   const taxonomy = TAXONOMY[location] || {}
   const categories = Object.keys(taxonomy)
   const [name, setName] = useState(initial.name || '')
@@ -51,12 +53,9 @@ function InventoryForm({ location, initial, submitLabel, accentBg, onSubmit, ext
       <Field label="Name" htmlFor="inv-name">
         <Input id="inv-name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" required autoFocus={autoFocusName} />
       </Field>
-      <Field label="Category" htmlFor="inv-category">
-        <Select id="inv-category" value={category} onChange={(e) => changeCategory(e.target.value)} required>
-          <option value="">Choose a category</option>
-          {categories.map(c => <option key={c} value={c}>{c}</option>)}
-        </Select>
-      </Field>
+      <FieldGroup label="Category">
+        <PillGroup options={categories.includes(category) || !category ? categories : [...categories, category]} value={category} onChange={changeCategory} />
+      </FieldGroup>
       {subcategories && (
         <Field label="Type" htmlFor="inv-subcategory">
           <Select id="inv-subcategory" value={subcategory} onChange={(e) => setSubcategory(e.target.value)}>
@@ -65,27 +64,20 @@ function InventoryForm({ location, initial, submitLabel, accentBg, onSubmit, ext
           </Select>
         </Field>
       )}
-      <div className="grid grid-cols-[96px_1fr] gap-3">
-        <Field label="Quantity" htmlFor="inv-qty">
-          <Input id="inv-qty" type="number" inputMode="decimal" min="0" step="any" value={qty} onChange={(e) => setQty(e.target.value)} />
-        </Field>
-        <Field label="Unit" htmlFor="inv-unit">
-          <Select id="inv-unit" value={unit} onChange={(e) => setUnit(e.target.value)}>
-            <option value="">Default</option>
-            {unitOptions(location, unit).map(u => <option key={u} value={u}>{u}</option>)}
-          </Select>
-        </Field>
-      </div>
+      <QuantityField id="inv-qty" value={qty} onChange={setQty} min={0} />
+      <FieldGroup label="Unit">
+        <PillGroup scroll options={unitOptions(location, unit)} value={unit} onChange={setUnit} />
+      </FieldGroup>
       <Field label="Notes" htmlFor="inv-notes">
         <Input id="inv-notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Opened, brand, best by" />
       </Field>
       {extra}
-      <Button type="submit" className={accentBg} disabled={!name.trim() || !category}>{submitLabel}</Button>
+      <Button type="submit" disabled={!name.trim() || !category}>{submitLabel}</Button>
     </form>
   )
 }
 
-export function InventoryAddSheet({ open, location, theme, onClose, onAdd }) {
+export function InventoryAddSheet({ open, location, onClose, onAdd }) {
   const label = LOCATION_LABELS[location]
   return (
     <Sheet open={open} onClose={onClose} title={`Add to ${label}`}>
@@ -94,7 +86,6 @@ export function InventoryAddSheet({ open, location, theme, onClose, onAdd }) {
           location={location}
           initial={{ qty: 1 }}
           submitLabel={`Add to ${label}`}
-          accentBg={theme.accentBg}
           autoFocusName
           onSubmit={(values) => { onAdd(values); onClose() }}
         />
@@ -103,26 +94,45 @@ export function InventoryAddSheet({ open, location, theme, onClose, onAdd }) {
   )
 }
 
-export function InventoryEditSheet({ item, location, theme, onClose, onSave, onDelete, onBuy }) {
+export function InventoryEditSheet({ item, onClose, onSave, onDelete, onBuy }) {
   return (
     <Sheet open={!!item} onClose={onClose} title="Edit item">
       {item && (
         <InventoryForm
           key={item.id}
-          location={location}
+          location={item.location}
           initial={item}
           submitLabel="Save"
-          accentBg={theme.accentBg}
           onSubmit={(values) => { onSave(item.id, values); onClose() }}
           extra={
             <div className="flex gap-2">
-              <Button variant="danger" onClick={() => { onDelete(item); onClose() }}>Delete</Button>
-              <Button variant="secondary" className="flex-1" onClick={() => { onBuy(item); onClose() }}>
-                <ShoppingCart size={18} aria-hidden="true" />Add to grocery list
+              <Button variant="secondary" className="flex-1 !px-2.5" onClick={() => { onBuy(item); onClose() }}>
+                <ShoppingCart size={19} aria-hidden="true" />Add to list
+              </Button>
+              <Button variant="danger" className="flex-1 !px-2.5" onClick={() => { onDelete(item); onClose() }}>
+                <Trash2 size={19} aria-hidden="true" />Delete
               </Button>
             </div>
           }
         />
+      )}
+    </Sheet>
+  )
+}
+
+// Shown when the last one is taken: nothing changes until an answer is picked.
+export function UsedUpSheet({ item, onClose, onBuy, onRemove }) {
+  return (
+    <Sheet open={!!item} onClose={onClose} title="Used it up?">
+      {item && (
+        <div className="flex flex-col gap-4 pb-2">
+          <p className="text-ink-2">That was the last of the {item.name} in {inPlace(item.location)}.</p>
+          <div className="flex flex-col gap-2">
+            <Button onClick={() => { onBuy(item); onRemove(item); onClose() }}><ShoppingCart size={19} aria-hidden="true" />Yes, add to grocery list</Button>
+            <Button variant="secondary" onClick={() => { onRemove(item); onClose() }}>Yes, just remove it</Button>
+            <Button variant="ghost" onClick={onClose}>No, keep it</Button>
+          </div>
+        </div>
       )}
     </Sheet>
   )

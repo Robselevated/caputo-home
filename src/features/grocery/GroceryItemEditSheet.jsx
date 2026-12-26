@@ -1,10 +1,12 @@
 import { useState } from 'react'
+import { Trash2 } from 'lucide-react'
 import { Sheet } from '../../components/ui/Sheet'
 import { Button } from '../../components/ui/Button'
-import { Field, Input, Select } from '../../components/ui/Field'
-import { Pill } from '../../components/ui/Pill'
+import { Field, FieldGroup, Input } from '../../components/ui/Field'
+import { PillGroup } from '../../components/ui/Pill'
+import { QuantityField } from '../../components/ui/QuantityField'
 import { STORES, UNITS } from '../../lib/constants'
-import { storeTheme, storeLabel } from './storeTheme'
+import { storeLabel } from './storeTheme'
 
 function EditForm({ item, onSave, onDelete, onClose }) {
   const [name, setName] = useState(item.name)
@@ -35,37 +37,18 @@ function EditForm({ item, onSave, onDelete, onClose }) {
       <Field label="Name" htmlFor="edit-name">
         <Input id="edit-name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" required />
       </Field>
-      <div className="grid grid-cols-[96px_1fr] gap-3">
-        <Field label="Quantity" htmlFor="edit-qty">
-          <Input id="edit-qty" type="number" inputMode="decimal" min="1" step="any" value={qty} onChange={(e) => setQty(e.target.value)} />
-        </Field>
-        <Field label="Unit" htmlFor="edit-unit">
-          <Select id="edit-unit" value={unit} onChange={(e) => setUnit(e.target.value)}>
-            <option value="">None</option>
-            {units.map(u => <option key={u} value={u}>{u}</option>)}
-          </Select>
-        </Field>
-      </div>
-      <fieldset>
-        <legend className="mb-1.5 block text-[13px] font-semibold text-ink-2">Store</legend>
-        <div className="flex flex-wrap gap-1.5">
-          {stores.map((s) => {
-            const t = storeTheme(s)
-            return (
-              <Pill key={s} active={store === s} activeClass={`${t.accentBg} text-white`} inactiveClass={`${t.tile} ${t.ink}`} onClick={() => setStore(s)}>
-                {s}
-              </Pill>
-            )
-          })}
-        </div>
-      </fieldset>
+      <QuantityField id="edit-qty" value={qty} onChange={setQty} />
+      <FieldGroup label="Unit">
+        <PillGroup scroll options={units} value={unit} onChange={(u) => setUnit(u === unit ? '' : u)} />
+      </FieldGroup>
+      <FieldGroup label="Store">
+        <PillGroup options={stores} value={store} onChange={setStore} />
+      </FieldGroup>
       <Field label="Notes" htmlFor="edit-notes">
         <Input id="edit-notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Brand, size, substitutions" />
       </Field>
-      <div className="mt-1 flex gap-2">
-        <Button variant="danger" onClick={() => { onDelete(item); onClose() }}>Delete</Button>
-        <Button type="submit" className="flex-1 bg-accent-grocery">Save</Button>
-      </div>
+      <Button variant="danger" onClick={() => { onDelete(item); onClose() }}><Trash2 size={19} aria-hidden="true" />Remove from the list</Button>
+      <Button type="submit">Save</Button>
     </form>
   )
 }

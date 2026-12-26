@@ -10,6 +10,7 @@ vi.mock('../../lib/supabase', async () => {
 vi.mock('../../lib/authFetch', () => ({ authFetch: vi.fn() }))
 
 import { supabase } from '../../lib/supabase'
+import { toDateKey } from '../../lib/week'
 import { createWrapper } from '../../test/queryWrapper'
 import { ToastProvider } from '../../components/ui/Toast'
 import RecipeDetailPage from './RecipeDetailPage'
@@ -127,19 +128,39 @@ describe('RecipeDetailPage', () => {
     const dialog = await openMakeThis()
     await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'I made this' })) })
     expect(supabase.callsFor('inventory_items', 'update')).toHaveLength(1)
-    expect(await within(dialog).findByText('Inventory updated')).toBeInTheDocument()
+    expect(await within(dialog).findByText('Kitchen updated')).toBeInTheDocument()
   })
 
-  it('Add to plan opens the section picker and saves the pick', async () => {
+  const openAddToPlan = async () => {
     renderAt()
     await screen.findByText('beef')
     fireEvent.click(screen.getByRole('button', { name: 'Add to plan' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Add to plan' })
-    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: "Rob's Picks" })) })
+    return screen.findByRole('dialog', { name: 'Pick a night' })
+  }
+
+  it('Add to plan puts the recipe on the chosen night, under whoever is cooking', async () => {
+    const dialog = await openAddToPlan()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Chey' }))
+    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: /^Tonight/ })) })
     const inserts = supabase.callsFor('meal_picks', 'insert')
     expect(inserts).toHaveLength(1)
-    expect(inserts[0].chain[0][1]).toMatchObject({ recipe_id: 'r1', name: 'Tacos', section: "Rob's Picks" })
+    expect(inserts[0].chain[0][1]).toMatchObject({ recipe_id: 'r1', name: 'Tacos', section: "Cheyene's Picks", planned_for: toDateKey(new Date()) })
+    expect(await screen.findByText('Planned for tonight')).toBeInTheDocument()
+  })
+
+  it('Add to plan can save it as a waiting pick with no night', async () => {
+    const dialog = await openAddToPlan()
+    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'No night yet, save it as a pick' })) })
+    const sent = supabase.callsFor('meal_picks', 'insert')[0].chain[0][1]
+    expect(sent).toMatchObject({ recipe_id: 'r1', name: 'Tacos', section: "Rob's Picks" })
+    expect(sent.planned_for ?? null).toBeNull()
     expect(await screen.findByText("Added to Rob's Picks")).toBeInTheDocument()
+  })
+
+  it('tags what is missing from the kitchen, and what is already on the list', async () => {
+    renderAt()
+    expect(await screen.findByText('Need')).toBeInTheDocument()
+    expect(screen.getByText('1 of 2')).toBeInTheDocument()
   })
 
   it('the options sheet asks before deleting and never uses window.confirm', async () => {

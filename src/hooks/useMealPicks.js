@@ -56,23 +56,41 @@ export function useMealPicks(householdId) {
     }
   }
 
-  // Move a pick onto a day (YYYY-MM-DD) or back to its list (null).
-  const schedulePick = async (id, plannedFor) => {
+  // Move a pick onto a day (YYYY-MM-DD) or back to its list (null). `section`
+  // moves it to the other person's list at the same time.
+  const schedulePick = async (id, plannedFor, section) => {
     await qc.cancelQueries({ queryKey: key })
     const prevRow = (snapshot() ?? []).find(p => p.id === id)
     if (!prevRow) return { error: 'Not found' }
-    const planned_for = plannedFor || null
-    setAll(prev => prev.map(p => (p.id === id ? { ...p, planned_for } : p)))
+    const changes = { planned_for: plannedFor || null }
+    if (section && section !== prevRow.section) changes.section = section
+    setAll(prev => prev.map(p => (p.id === id ? { ...p, ...changes } : p)))
     try {
-      const saved = await updateMealPick(supabase, id, { planned_for })
+      const saved = await updateMealPick(supabase, id, changes)
       if (saved) setAll(prev => oldestFirst(upsertById(prev, saved)))
       return { error: null }
     } catch (error) {
-      setAll(prev => prev.map(p => (p.id === id ? { ...p, planned_for: prevRow.planned_for ?? null } : p)))
+      setAll(prev => prev.map(p => (p.id === id ? { ...p, planned_for: prevRow.planned_for ?? null, section: prevRow.section } : p)))
       if (error?.code === DAY_TAKEN) dayTakenToast()
       else toast({ message: `Couldn't move ${prevRow.name}`, tone: 'error' })
       return { error }
     }
+  }
+
+  // Put a meal on a night: a waiting pick (`pickId`) or a new one (`values`, as
+  // addPick takes them). A night holds one meal, so whatever is there goes back
+  // to its list first, and returns if the new one can't be saved.
+  const planNight = async (day, { pickId, section, values }) => {
+    const taken = (snapshot() ?? []).find(p => p.planned_for === day && p.id !== pickId)
+    if (taken) {
+      const moved = await schedulePick(taken.id, null)
+      if (moved.error) return moved
+    }
+    const res = pickId
+      ? await schedulePick(pickId, day, section)
+      : await addPick({ ...values, ...(section ? { section } : {}), plannedFor: day })
+    if (res.error && taken) await schedulePick(taken.id, day)
+    return res
   }
 
   const removePick = async (id) => {
@@ -107,5 +125,5 @@ export function useMealPicks(householdId) {
     }
   }
 
-  return { picks, loading: isPending, addPick, schedulePick, removePick, clearSection }
+  return { picks, loading: isPending, addPick, schedulePick, planNight, removePick, clearSection }
 }

@@ -3,19 +3,18 @@ import { useParams, useNavigate } from 'react-router'
 import { MapPin, Heart, RotateCcw, X, UtensilsCrossed } from 'lucide-react'
 import { useAuth } from '../../hooks/useAuth'
 import { useRestaurants, averageScore, parseScore, PEOPLE, scoreDigits, formatScoreDigits, scoreToDigits } from '../../hooks/useRestaurants'
-import { PageHeader } from '../../components/ui/PageHeader'
+import { BackButton } from '../../components/ui/BackButton'
+import { Card, SectionTitle } from '../../components/ui/Card'
 import { Button } from '../../components/ui/Button'
 import { IconButton } from '../../components/ui/IconButton'
 import { Input } from '../../components/ui/Field'
 import { EmptyState } from '../../components/ui/EmptyState'
 import { ListSkeleton } from '../../components/ui/Skeleton'
-import { BackLink } from '../cookbook/BackLink'
 import { mapsLink } from './placesSearch'
+import { visitDate } from './visitDate'
 import { PlaceDetailsCard } from './PlaceDetailsCard'
 
-const visitDate = (iso) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
-
-// One bullet. Tap the text to edit it in place; Enter or leaving the box
+// One note. Tap the text to edit it in place; Enter or leaving the box
 // saves, Escape puts it back, and clearing it deletes the note.
 function NoteItem({ note, onEdit, onRemove }) {
   const [editing, setEditing] = useState(false)
@@ -25,8 +24,7 @@ function NoteItem({ note, onEdit, onRemove }) {
   const save = () => { setEditing(false); if (text.trim() !== note.body) onEdit(note.id, text) }
 
   return (
-    <li className="flex items-start gap-2">
-      <span aria-hidden="true" className="mt-[15px] h-1.5 w-1.5 shrink-0 rounded-full bg-accent-datenight" />
+    <li className="flex min-h-[48px] items-center gap-1 border-b border-hairline">
       {editing ? (
         <Input
           value={text}
@@ -40,29 +38,17 @@ function NoteItem({ note, onEdit, onRemove }) {
             if (e.key === 'Enter') e.currentTarget.blur()
             if (e.key === 'Escape') { setText(note.body); setEditing(false) }
           }}
-          className="!h-10 min-w-0 flex-1"
+          className="min-w-0 flex-1 !h-11"
         />
       ) : (
-        <button type="button" aria-label={`Edit note: ${note.body}`} onClick={start} className="min-w-0 flex-1 py-1.5 text-left text-base text-ink">
+        <button type="button" aria-label={`Edit note: ${note.body}`} onClick={start} className="min-h-[44px] min-w-0 flex-1 py-2 text-left">
           {note.body}
         </button>
       )}
-      <IconButton label={`Delete note: ${note.body}`} size={32} onClick={() => onRemove(note.id)} className="mt-1">
-        <X size={16} aria-hidden="true" />
+      <IconButton label={`Delete note: ${note.body}`} onClick={() => onRemove(note.id)}>
+        <X size={17} aria-hidden="true" />
       </IconButton>
     </li>
-  )
-}
-
-function Card({ heading, aside, children }) {
-  return (
-    <section className="flex flex-col gap-2.5 rounded-tile bg-surface p-4 shadow-soft">
-      <div className="flex items-baseline justify-between gap-2">
-        <h2 className="font-heading text-[17px] font-bold text-ink">{heading}</h2>
-        {aside}
-      </div>
-      {children}
-    </section>
   )
 }
 
@@ -84,23 +70,21 @@ function ScoreField({ person, saved, onSave }) {
   }
 
   return (
-    <div className="flex items-center gap-3">
-      <label htmlFor={id} className="min-w-0 flex-1 truncate text-base font-semibold text-ink">{person.label}</label>
-      <div className="flex items-center gap-1.5">
-        <Input
-          id={id}
-          inputMode="numeric"
-          pattern="[0-9]*"
-          enterKeyHint="done"
-          value={formatScoreDigits(digits)}
-          placeholder="-"
-          onChange={handleChange}
-          onBlur={commit}
-          onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
-          className="!h-11 !w-20 text-center font-semibold"
-        />
-        <span className="text-sm text-ink-2">/ 10</span>
-      </div>
+    <div className="flex min-w-0 flex-1 items-center justify-between gap-1.5 rounded-bar bg-olive-dark py-2 pl-3 pr-2">
+      <label htmlFor={id} className="min-w-0 truncate font-semibold">{person.label}</label>
+      <input
+        id={id}
+        inputMode="numeric"
+        pattern="[0-9]*"
+        enterKeyHint="done"
+        autoComplete="off"
+        value={formatScoreDigits(digits)}
+        placeholder="-"
+        onChange={handleChange}
+        onBlur={commit}
+        onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }}
+        className="h-11 w-[54px] shrink-0 rounded-sm2 bg-butter text-center font-heading text-xl font-bold text-ink placeholder:text-ink focus:outline-none focus:ring-2 focus:ring-white"
+      />
     </div>
   )
 }
@@ -116,13 +100,13 @@ export default function RestaurantDetailPage() {
   const [confirmRemove, setConfirmRemove] = useState(false)
 
   const restaurant = restaurants.find(r => r.id === id)
-  const back = <BackLink to="/date-night" label="Date Night" inkClass="text-accent-datenight" />
+  const back = <BackButton to="/date-night" label="Back to Date Night" />
 
   if (!restaurant) {
     return (
-      <div className="flex flex-col gap-4 px-5 pt-1.5">
+      <div className="flex flex-col gap-4 px-5">
         {back}
-        {loading ? <ListSkeleton /> : <EmptyState icon={UtensilsCrossed} title="That restaurant isn't here" hint="It may have been removed" />}
+        {loading ? <ListSkeleton /> : <EmptyState icon={UtensilsCrossed} title="That restaurant isn't here" hint="It may have been removed." />}
       </div>
     )
   }
@@ -131,7 +115,7 @@ export default function RestaurantDetailPage() {
   const average = averageScore(placeRatings)
   const placeNotes = notes.filter(n => n.restaurant_id === id)
   const archived = restaurant.status === 'archived'
-  const subtitle = [restaurant.cuisine, archived && restaurant.visited_at ? `Went ${visitDate(restaurant.visited_at)}` : null].filter(Boolean).join(' · ')
+  const subtitle = [restaurant.cuisine, archived && restaurant.visited_at ? `Went ${visitDate(restaurant.visited_at)}` : null].filter(Boolean).join(', ')
 
   // Google's profile leads for a place still to try; for one we've been to, our scores and notes come first.
   const googleProfile = <PlaceDetailsCard placeId={restaurant.place_id} />
@@ -150,20 +134,23 @@ export default function RestaurantDetailPage() {
   }
 
   return (
-    <div className="flex flex-col gap-4 px-5 pt-1.5 pb-6">
+    <div className="flex flex-col gap-4 px-5">
       {back}
-      <PageHeader title={restaurant.name} subtitle={subtitle} />
-      {restaurant.address && <p className="-mt-2 text-sm text-ink-2">{restaurant.address}</p>}
+      <div>
+        <h1 className="text-balance font-heading text-[38px] font-extrabold leading-[1.02] tracking-[-0.035em] text-olive-dark">{restaurant.name}</h1>
+        {subtitle && <p className="mt-1.5 text-ink-2">{subtitle}</p>}
+        {restaurant.address && <p className="mt-0.5 text-[15px] text-ink-2">{restaurant.address}</p>}
+      </div>
 
       <div className="flex gap-2">
         {archived ? (
-          <Button className="flex-1 bg-accent-datenight" onClick={() => moveToList(id)}>
-            <RotateCcw size={18} aria-hidden="true" />
+          <Button className="flex-1 !px-2.5" onClick={() => moveToList(id)}>
+            <RotateCcw size={19} aria-hidden="true" />
             Let's go back
           </Button>
         ) : (
-          <Button className="flex-1 bg-accent-datenight" onClick={() => markVisited(id)}>
-            <Heart size={18} aria-hidden="true" />
+          <Button className="flex-1 !px-2.5" onClick={() => markVisited(id)}>
+            <Heart size={19} aria-hidden="true" />
             We went
           </Button>
         )}
@@ -171,57 +158,59 @@ export default function RestaurantDetailPage() {
           href={mapsLink(restaurant)}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-bar bg-control px-[18px] text-[15px] font-semibold text-ink active:scale-[0.97]"
+          className="inline-flex min-h-[50px] flex-1 items-center justify-center gap-2 rounded-full bg-control px-2.5 text-[15px] font-bold text-ink active:bg-track"
         >
-          <MapPin size={18} aria-hidden="true" />
+          <MapPin size={19} aria-hidden="true" />
           Google Maps
         </a>
       </div>
-      {archived && <p className="-mt-2 text-[13px] text-ink-2">Let's go back puts it on Up next again. Scores and notes stay.</p>}
+      {archived && <p className="-mt-2 text-sm text-ink-2">Let's go back puts it on Up next again. Scores and notes stay.</p>}
       {!archived && googleProfile}
 
       {archived && (
-        <Card
-          heading="Scores"
-          aside={average != null && (
-            <span className="flex items-baseline gap-1.5 text-[13px] font-semibold text-ink-2">
-              Average
-              <span className="font-heading text-[22px] font-extrabold text-accent-datenight">{average.toFixed(1)}</span>
-            </span>
-          )}
-        >
-          {PEOPLE.map(p => {
-            const saved = placeRatings.find(r => r.person === p.key)
-            const score = saved != null ? Number(saved.score) : null
-            return (
-              <ScoreField
-                key={`${p.key}:${score ?? ''}`}
-                person={p}
-                saved={score}
-                onSave={(next) => setRating(id, p.key, next, userId)}
-              />
-            )
-          })}
-        </Card>
+        <section className="rounded-hero bg-olive p-5 text-white">
+          <div className="mb-3.5 flex items-center justify-between gap-3">
+            <div>
+              <h2 className="font-semibold">Our score</h2>
+              <p className="text-sm text-olive-pale">Tap a score to change it</p>
+            </div>
+            {average != null && <p className="font-heading text-5xl font-extrabold leading-none tracking-[-0.03em]">{average.toFixed(1)}</p>}
+          </div>
+          <div className="flex gap-2.5">
+            {PEOPLE.map(p => {
+              const saved = placeRatings.find(r => r.person === p.key)
+              const score = saved != null ? Number(saved.score) : null
+              return (
+                <ScoreField
+                  key={`${p.key}:${score ?? ''}`}
+                  person={p}
+                  saved={score}
+                  onSave={(next) => setRating(id, p.key, next, userId)}
+                />
+              )
+            })}
+          </div>
+        </section>
       )}
 
-      <Card heading="Notes">
+      <Card as="section" className="p-4">
+        <SectionTitle>Notes</SectionTitle>
         {placeNotes.length > 0 && (
-          <ul className="flex flex-col gap-1">
+          <ul className="mt-1">
             {placeNotes.map(n => <NoteItem key={n.id} note={n} onEdit={editNote} onRemove={removeNote} />)}
           </ul>
         )}
-        <form onSubmit={submitNote} className="flex gap-2">
+        <form onSubmit={submitNote} className="mt-2.5 flex gap-2">
           <Input
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
-            placeholder="Rob got the steak. Amazing."
+            placeholder="Add a note"
             aria-label="Add a note"
             maxLength={500}
             enterKeyHint="send"
             className="min-w-0 flex-1"
           />
-          <Button type="submit" className="bg-accent-datenight" disabled={!draft.trim()}>Add</Button>
+          <Button type="submit" disabled={!draft.trim()}>Add</Button>
         </form>
       </Card>
 

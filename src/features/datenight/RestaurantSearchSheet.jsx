@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Search, MapPin, Plus } from 'lucide-react'
 import { Sheet } from '../../components/ui/Sheet'
 import { EmptyState } from '../../components/ui/EmptyState'
+import { SearchBar } from '../../components/ui/Field'
 import { Button } from '../../components/ui/Button'
 import { toast } from '../../components/ui/Toast'
 import { searchPlaces, getPlace, newSessionToken, currentCoords } from './placesSearch'
@@ -59,20 +60,7 @@ function SearchForm({ onAdd, onClose }) {
 
   return (
     <div className="flex flex-col gap-3 pb-2">
-      <div className="flex items-center gap-2 rounded-bar border border-hairline bg-surface py-0.5 pl-3.5 pr-2">
-        <Search size={20} aria-hidden="true" className="shrink-0 text-ink-3" />
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Restaurant name"
-          aria-label="Search restaurants"
-          enterKeyHint="search"
-          autoComplete="off"
-          autoFocus
-          className="h-10 min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-ink-3"
-        />
-      </div>
+      <SearchBar label="Search restaurants" placeholder="Restaurant name" value={query} onChange={(e) => setQuery(e.target.value)} enterKeyHint="search" autoFocus />
 
       {status === 'error' ? (
         <div className="flex flex-col items-center pb-6">
@@ -80,11 +68,11 @@ function SearchForm({ onAdd, onClose }) {
           <Button variant="secondary" size="sm" onClick={() => setAttempt(n => n + 1)}>Try again</Button>
         </div>
       ) : status === 'done' && results.length === 0 ? (
-        <EmptyState icon={Search} title="No matches" hint="Try the name plus the city" className="py-8" />
+        <EmptyState icon={Search} title="No matches" hint="Try the name plus the city." className="py-8" />
       ) : status === 'idle' ? (
-        <EmptyState icon={MapPin} title="Find a place" hint="Searches Google near you" className="py-8" />
+        <EmptyState icon={MapPin} title="Find a place" hint="Searches Google near you." className="py-8" />
       ) : (
-        <ul className={`flex flex-col gap-1.5 ${status === 'searching' ? 'opacity-60' : ''}`} aria-busy={status === 'searching'}>
+        <ul className={`flex flex-col ${status === 'searching' ? 'opacity-60' : ''}`} aria-busy={status === 'searching'}>
           {results.map(r => (
             <li key={r.placeId}>
               <button
@@ -92,15 +80,14 @@ function SearchForm({ onAdd, onClose }) {
                 aria-label={`Add ${r.name}`}
                 disabled={!!adding}
                 onClick={() => pick(r)}
-                className="flex w-full items-center gap-3 rounded-row bg-control py-2 pl-3 pr-2 text-left active:opacity-80 disabled:opacity-40"
+                className="flex min-h-[66px] w-full items-center gap-3.5 border-t border-hairline py-2 text-left disabled:opacity-40"
               >
-                <span className="flex min-w-0 flex-1 flex-col gap-px">
-                  <span className="truncate text-base font-semibold text-ink">{r.name}</span>
-                  {r.secondary && <span className="truncate text-[13px] text-ink-2">{r.secondary}</span>}
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-sage"><MapPin size={19} aria-hidden="true" /></span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-semibold">{r.name}</span>
+                  {r.secondary && <span className="block truncate text-sm text-ink-2">{r.secondary}</span>}
                 </span>
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-datenight text-white">
-                  <Plus size={20} strokeWidth={2.2} aria-hidden="true" />
-                </span>
+                <Plus size={20} aria-hidden="true" className="shrink-0" />
               </button>
             </li>
           ))}

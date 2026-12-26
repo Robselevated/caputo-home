@@ -69,3 +69,14 @@ export function softReloadViaRecovery() {
   localStorage.setItem(RESET_COUNT_KEY, String(count + 1))
   window.location.reload()
 }
+
+// "Check for a new version" on the settings page: let the service worker fetch
+// a newer build if there is one, then reload into it. Asked for by a person, so
+// it does not count against the automatic recovery budget.
+export async function loadNewestVersion() {
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration()
+    await Promise.race([reg?.update(), new Promise(resolve => setTimeout(resolve, 5000))])
+  } catch { /* offline: reload what we have */ }
+  window.location.reload()
+}

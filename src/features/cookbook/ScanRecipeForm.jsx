@@ -66,31 +66,31 @@ export function ScanRecipeForm({ scan, onParsed, hint }) {
     : `Reading ${plural(files.length, 'photo')}, about ${estimateSeconds(files.length)} seconds`
 
   return (
-    <div className="flex flex-col gap-3">
-      {hint && <p className="text-[13px] text-ink-2">{hint}</p>}
+    <div className="flex flex-col gap-3.5">
+      {hint && <p className="text-sm text-ink-2">{hint}</p>}
       {previews.length > 0 && (
         <div className="flex gap-2 overflow-x-auto no-scrollbar">
           {previews.map((src, i) => (
-            <img key={src} src={src} alt={`Photo ${i + 1}`} className="h-16 w-16 shrink-0 rounded-sm2 object-cover" />
+            <img key={src} src={src} alt={`Photo ${i + 1}`} className="h-[104px] w-[84px] shrink-0 rounded-row border border-field object-cover" />
           ))}
         </div>
       )}
       <input ref={inputRef} type="file" accept="image/*,image/heic" multiple onChange={pick} className="hidden" tabIndex={-1} aria-hidden="true" />
       <div className="flex gap-2">
         <Button variant="secondary" className="flex-1" onClick={() => inputRef.current?.click()} disabled={scanning}>
-          <Images size={18} aria-hidden="true" />
+          <Images size={19} aria-hidden="true" />
           {files.length ? `${plural(files.length, 'photo')} picked` : 'Choose photos'}
         </Button>
         {files.length > 0 && !scanning && <Button variant="ghost" onClick={() => setFiles([])}>Clear</Button>}
       </div>
       <div className="flex gap-2">
-        <Button className="flex-1 bg-accent-cookbook" onClick={run} disabled={!files.length || scanning}>
-          <ScanLine size={18} aria-hidden="true" />
+        <Button className="flex-1" onClick={run} disabled={!files.length || scanning}>
+          <ScanLine size={19} aria-hidden="true" />
           {scanning ? 'Reading' : 'Scan photos'}
         </Button>
         {scanning && <Button variant="secondary" onClick={cancel}>Cancel</Button>}
       </div>
-      {scanning && <p role="status" className="text-[13px] text-ink-2">{statusLine}</p>}
+      {scanning && <p role="status" className="text-sm text-ink-2">{statusLine}</p>}
     </div>
   )
 }
